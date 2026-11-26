@@ -1,0 +1,1093 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IKON Soko Viewer</title>
+<meta name="description" content="Interactive 3D view of the IKON Soko Basin Mixer in five finishes, rendered live with WebGPU.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout: a quiet studio set. The mixer stands centre stage on a benchtop with an under-mounted basin,
+     the name and specification sit on the left like a catalogue page, the controls on the right. */
+  :root {
+    --bg: #EEE8DE;          /* set / benchtop, tuned to the WebGPU backdrop */
+    --ink: #2B2722;         /* IKON ink */
+    --muted: #8A8378;       /* IKON muted */
+    --line: #E0D8CA;        /* IKON line, a touch deeper for contrast on the set */
+    --stone: #D9D0C2;       /* IKON stone */
+    --accent: #C17A3F;      /* IKON warm copper */
+    --card: rgba(250, 247, 241, .72);
+    --serif: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  #gpu { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  #gpu.dragging { cursor: grabbing; }
+
+  .intro { position: fixed; left: clamp(28px, 5vw, 96px); top: 50%; transform: translateY(-52%); width: min(27vw, 400px); pointer-events: none; }
+  .brand { margin: 0 0 30px; font-size: 12px; font-weight: 600; letter-spacing: .42em; text-transform: uppercase; }
+  .eyebrow { margin: 0 0 14px; font-size: 11px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  h1 { margin: 0; font-family: var(--serif); font-weight: 300; font-size: clamp(72px, 9vw, 150px); line-height: .86; letter-spacing: -.035em; font-variation-settings: "opsz" 144; }
+  .sub { margin: 10px 0 0; font-family: var(--serif); font-weight: 400; font-size: clamp(20px, 1.7vw, 26px); letter-spacing: -.01em; }
+  .lede { margin: 22px 0 0; max-width: 31ch; font-size: 14.5px; line-height: 1.6; color: var(--muted); }
+  .spec { display: grid; grid-template-columns: auto 1fr; gap: 9px 22px; margin: 28px 0 0; padding: 18px 0 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .spec dt { color: var(--muted); }
+  .spec dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .tagline { margin: 28px 0 0; font-family: var(--serif); font-style: italic; font-weight: 300; font-size: 21px; }
+  .acl { pointer-events: auto; display: inline-block; margin-top: 14px; font-size: 12.5px; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--stone); padding-bottom: 2px; }
+  .acl:hover { border-color: var(--ink); }
+  .acl:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+  .panel { position: fixed; right: clamp(16px, 3.4vw, 60px); top: 50%; transform: translateY(-50%); width: 292px; padding: 22px 22px 18px; border-radius: 4px;
+    background: var(--card); border: 1px solid var(--line); -webkit-backdrop-filter: blur(16px) saturate(1.1); backdrop-filter: blur(16px) saturate(1.1); }
+  .group + .group { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 12px; font-size: 11px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .head output { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .finish-name { font-family: var(--serif); font-size: 22px; line-height: 1.1; }
+  .finish-code { margin-top: 3px; font-size: 11.5px; color: var(--muted); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+  .swatches { display: flex; gap: 10px; margin-top: 14px; }
+  .swatch { width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 1px solid rgba(43,39,34,.18); cursor: pointer; background: var(--chip); position: relative; -webkit-tap-highlight-color: transparent;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.5), inset 0 -3px 6px rgba(0,0,0,.18); transition: transform .15s ease; }
+  .swatch:hover { transform: translateY(-1px); }
+  .swatch[aria-checked=true]::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--ink); }
+  .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+  input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #E9C99B, #F4F0E8 50%, #E7A86E); }
+  input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #E9C99B, #F4F0E8 50%, #E7A86E); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7.5px; border-radius: 50%; background: #FFFDF9; border: 1px solid rgba(43,39,34,.3); box-shadow: 0 1px 4px rgba(43,39,34,.2); }
+  input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #FFFDF9; border: 1px solid rgba(43,39,34,.3); }
+  input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); letter-spacing: .04em; }
+  .toggles { display: flex; gap: 20px; }
+  .toggle { display: inline-flex; align-items: center; gap: 9px; padding: 4px 0; border: 0; background: none; color: var(--ink); font: 500 13px var(--sans); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .toggle .sw { width: 30px; height: 18px; border-radius: 9px; background: rgba(43,39,34,.16); position: relative; transition: background .2s ease; flex: none; }
+  .toggle .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .2s cubic-bezier(.3,.7,.2,1); }
+  .toggle[aria-pressed=true] .sw { background: var(--ink); }
+  .toggle[aria-pressed=true] .sw::after { transform: translateX(12px); }
+  .toggle:disabled { opacity: .4; cursor: default; }
+  .toggle:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .model-status { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .model-status b { color: var(--ink); font-weight: 500; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .btn { height: 36px; padding: 0 14px; border-radius: 3px; border: 1px solid rgba(43,39,34,.22); background: rgba(255,255,255,.5); color: var(--ink); font: 500 12.5px var(--sans); cursor: pointer; }
+  .btn:hover { background: #fff; }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #FBF8F2; }
+  .btn[hidden] { display: none; }
+  .foot { margin: 16px 0 0; font-size: 10.5px; color: var(--muted); letter-spacing: .02em; }
+
+  .drop { position: fixed; inset: 14px; border: 1.5px dashed var(--ink); border-radius: 6px; display: grid; place-items: center; font-family: var(--serif); font-size: 28px; background: rgba(238,232,222,.78); z-index: 5; pointer-events: none; opacity: 0; transition: opacity .15s ease; }
+  body.dragover .drop { opacity: 1; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: min(560px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 4px; background: var(--ink); color: #FBF8F2; font-size: 13px; line-height: 1.45; z-index: 6; opacity: 0; transition: opacity .25s ease; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  .fallback { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--bg); z-index: 10; }
+  .fallback[hidden] { display: none; }
+  .fallback-card { max-width: 460px; padding: 32px; border: 1px solid var(--line); background: rgba(255,255,255,.55); border-radius: 4px; }
+  .fallback-card h2 { margin: 0 0 12px; font-family: var(--serif); font-weight: 300; font-size: 36px; line-height: 1.05; }
+  .fallback-card p { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+  body.no-gpu .panel { display: none; }
+
+  @media (max-width: 1180px), (max-height: 760px) { .lede { display: none; } }
+  @media (max-width: 760px) {
+    .intro { left: 20px; right: 20px; top: max(18px, env(safe-area-inset-top)); transform: none; width: auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+    .brand { width: 100%; margin-bottom: 10px; font-size: 10.5px; }
+    .eyebrow, .lede, .spec, .tagline { display: none; }
+    h1 { font-size: 56px; }
+    .sub { margin: 0; font-size: 19px; }
+    .acl { width: 100%; margin-top: 8px; font-size: 12px; }
+    .panel { left: 10px; right: 10px; top: auto; bottom: max(10px, env(safe-area-inset-bottom)); transform: none; width: auto; padding: 14px 14px 12px; }
+    .group + .group { margin-top: 12px; padding-top: 10px; }
+    .finish-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .finish-name { font-size: 17px; }
+    .swatches { margin-top: 0; gap: 7px; }
+    .swatch { width: 34px; height: 34px; }
+    .group.light .head { margin-bottom: 0; }
+    .ticks { display: none; }
+    .toggles { gap: 14px; }
+    .toggle { min-height: 40px; }
+    .model-status { font-size: 11.5px; }
+    .model-status .more { display: none; }
+    .model-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .model-row .btns { margin-top: 0; flex: none; }
+    .btn { height: 38px; }
+    .foot { display: none; }
+  }
+  @media (max-width: 760px) and (max-height: 700px) { .acl { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="gpu" aria-label="3D view of the IKON Soko Basin Mixer. Drag to turn, scroll or pinch to zoom."></canvas>
+
+<header class="intro">
+  <p class="brand">IKON</p>
+  <p class="eyebrow">Basin mixer &middot; HYB77-201</p>
+  <h1>Soko</h1>
+  <p class="sub">Basin Mixer</p>
+  <p class="lede">A fluted handle above a slim, flat spout. Turn it around, change the light, run the water.</p>
+  <dl class="spec">
+    <dt>Cartridge</dt><dd>25 mm</dd>
+    <dt>Composition</dt><dd>Lead-free</dd>
+    <dt>Warranty</dt><dd>20 years</dd>
+    <dt>WELS rating</dt><dd>Pending</dd>
+  </dl>
+  <p class="tagline">Your First Touch.</p>
+  <a class="acl" href="https://www.aclcompany.com.au/soko-basin-mixer.html" target="_blank" rel="noopener">View on aclcompany.com.au &#8599;</a>
+</header>
+
+<aside class="panel" aria-label="Viewer controls">
+  <div class="group">
+    <div class="head">Finish</div>
+    <div class="finish-row">
+      <div>
+        <div class="finish-name" id="finishName">Matte Black</div>
+        <div class="finish-code" id="finishCode">HYB77-201MB</div>
+      </div>
+      <div class="swatches" role="radiogroup" aria-label="Finish">
+        <button class="swatch" type="button" role="radio" aria-checked="false" data-finish="chrome" aria-label="Chrome" style="--chip: radial-gradient(circle at 35% 30%, #fff 0 12%, #C9CDD1 30%, #7E848A 70%, #E5E8EA)"></button>
+        <button class="swatch" type="button" role="radio" aria-checked="false" data-finish="nickel" aria-label="Brushed Nickel" style="--chip: linear-gradient(135deg, #D8D2C6, #A39B8D 60%, #CFC8BA)"></button>
+        <button class="swatch" type="button" role="radio" aria-checked="false" data-finish="gunmetal" aria-label="Gunmetal" style="--chip: linear-gradient(135deg, #77777A, #3C3C3F 60%, #5E5E61)"></button>
+        <button class="swatch" type="button" role="radio" aria-checked="true" data-finish="black" aria-label="Matte Black" style="--chip: linear-gradient(135deg, #3A3836, #1A1918 70%)"></button>
+        <button class="swatch" type="button" role="radio" aria-checked="false" data-finish="gold" aria-label="Brushed Gold" style="--chip: linear-gradient(135deg, #E9D3A2, #B48E52 60%, #D8BC84)"></button>
+      </div>
+    </div>
+  </div>
+  <div class="group light">
+    <label class="head" for="tod">Time of day <output id="todOut">10:30 am</output></label>
+    <input id="tod" type="range" min="0" max="1000" value="290">
+    <div class="ticks"><span>Morning</span><span>Midday</span><span>Evening</span></div>
+  </div>
+  <div class="group">
+    <div class="toggles">
+      <button class="toggle" id="water" type="button" aria-pressed="false"><span class="sw" aria-hidden="true"></span>Water</button>
+      <button class="toggle" id="spin" type="button" aria-pressed="true"><span class="sw" aria-hidden="true"></span>Turntable</button>
+    </div>
+  </div>
+  <div class="group">
+    <div class="model-row">
+    <p class="model-status" id="modelStatus"><b>Placeholder model</b> &middot; not to scale.<span class="more"> Built from the product photo. Load the manufacturer&rsquo;s CAD file to see the real Soko.</span></p>
+    <div class="btns">
+      <button class="btn primary" id="loadBtn" type="button">Load CAD model (.glb)</button>
+      <button class="btn" id="uprightBtn" type="button" hidden>Turn upright</button>
+      <button class="btn" id="placeholderBtn" type="button" hidden>Use placeholder</button>
+    </div>
+    </div>
+    <input id="file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden>
+  </div>
+  <p class="foot">Drag to turn &middot; scroll or pinch to zoom &middot; drop a .glb anywhere</p>
+</aside>
+
+<div class="drop" aria-hidden="true">Drop the .glb to load it</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="fallback" id="fallback" hidden>
+  <div class="fallback-card" role="alert">
+    <h2>WebGPU isn&rsquo;t available here.</h2>
+    <p>This viewer renders the mixer live on your GPU, so it needs a browser with WebGPU switched on: a current Chrome or Edge, Safari 26 or later, or Firefox 141+ on Windows.</p>
+    <p id="fallbackDetail"></p>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   IKON Soko viewer
+   - Placeholder Soko built procedurally from the ACL product photo
+     (flange + body lathe, rounded slab spout, aerator, fluted knob).
+   - Any GLB/glTF (manufacturer CAD) can replace it: parsed in-page,
+     auto-fitted, water outlet found from the aerator face.
+   - WGSL: metal / powder-coat shading against an analytic studio
+     environment (window key light that follows the time of day, an
+     overhead softbox, two strip lights), brushed anisotropy, ceramic
+     under-mounted basin with lip shadow, contact shadows, water stream.
+   ===================================================================== */
+const $ = (s) => document.querySelector(s);
+
+const FINISHES = {
+  chrome:   { name: 'Chrome',         code: 'HYB77-201',   base: [0.60, 0.61, 0.62], rough: 0.055, aniso: 0.0, metal: 1, streak: 0.0 },
+  nickel:   { name: 'Brushed Nickel', code: 'HYB77-201BN', base: [0.64, 0.60, 0.53], rough: 0.30,  aniso: 0.9, metal: 1, streak: 1.0 },
+  gunmetal: { name: 'Gunmetal',       code: 'HYB77-201GM', base: [0.235, 0.235, 0.245], rough: 0.30, aniso: 0.6, metal: 1, streak: 0.7 },
+  black:    { name: 'Matte Black',    code: 'HYB77-201MB', base: [0.021, 0.021, 0.023], rough: 0.50, aniso: 0.0, metal: 0, streak: 0.0 },
+  gold:     { name: 'Brushed Gold',   code: 'HYB77-201BG', base: [0.93, 0.74, 0.43], rough: 0.29,  aniso: 0.9, metal: 1, streak: 1.0 },
+};
+const BG_LIN = [0.862, 0.813, 0.736];   // #EEE8DE, pre-compensated for the highlight shoulder
+const MODEL_H = 1.35;                   // every model is fitted to this height
+
+// =====================================================================
+// small math
+// =====================================================================
+function perspective(fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, far * nf, -1, 0, 0, near * far * nf, 0]);
+}
+function lookAt(e, t, up) {
+  let zx = e[0] - t[0], zy = e[1] - t[1], zz = e[2] - t[2];
+  let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+  let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+  l = Math.hypot(xx, xy, xz); xx /= l; xy /= l; xz /= l;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return new Float32Array([xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+    -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1]);
+}
+function mul4(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; }
+  return o;
+}
+function inv4(m) {
+  const o = new Float32Array(16);
+  const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = m;
+  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11;
+  const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12, b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30;
+  const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+  const det = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06);
+  o[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det; o[1] = (a02 * b10 - a01 * b11 - a03 * b09) * det;
+  o[2] = (a31 * b05 - a32 * b04 + a33 * b03) * det; o[3] = (a22 * b04 - a21 * b05 - a23 * b03) * det;
+  o[4] = (a12 * b08 - a10 * b11 - a13 * b07) * det; o[5] = (a00 * b11 - a02 * b08 + a03 * b07) * det;
+  o[6] = (a32 * b02 - a30 * b05 - a33 * b01) * det; o[7] = (a20 * b05 - a22 * b02 + a23 * b01) * det;
+  o[8] = (a10 * b10 - a11 * b08 + a13 * b06) * det; o[9] = (a01 * b08 - a00 * b10 - a03 * b06) * det;
+  o[10] = (a30 * b04 - a31 * b02 + a33 * b00) * det; o[11] = (a21 * b02 - a20 * b04 - a23 * b00) * det;
+  o[12] = (a11 * b07 - a10 * b09 - a12 * b06) * det; o[13] = (a00 * b09 - a01 * b07 + a02 * b06) * det;
+  o[14] = (a31 * b01 - a30 * b03 - a32 * b00) * det; o[15] = (a20 * b03 - a21 * b01 + a22 * b00) * det;
+  return o;
+}
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// =====================================================================
+// geometry: interleaved [pos3, normal3, tangent3, material1]
+// =====================================================================
+class MeshBuilder {
+  constructor() { this.v = []; this.i = []; }
+  get count() { return this.v.length / 10; }
+  add(p, n, t, m) { this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], t[0], t[1], t[2], m); return this.count - 1; }
+  // triangle wound so that its face normal agrees with the vertex normals
+  tri(a, b, c) {
+    const V = this.v, A = a * 10, B = b * 10, C = c * 10;
+    const ux = V[B] - V[A], uy = V[B + 1] - V[A + 1], uz = V[B + 2] - V[A + 2];
+    const vx = V[C] - V[A], vy = V[C + 1] - V[A + 1], vz = V[C + 2] - V[A + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mx = V[A + 3] + V[B + 3] + V[C + 3], my = V[A + 4] + V[B + 4] + V[C + 4], mz = V[A + 5] + V[B + 5] + V[C + 5];
+    if (nx * mx + ny * my + nz * mz >= 0) this.i.push(a, b, c); else this.i.push(a, c, b);
+  }
+}
+// round the corners of a 2D polyline with quadratic Bezier fillets, then subdivide long segments
+function roundPath(pts, radii, maxSeg = 0.018) {
+  const out = [];
+  for (let k = 0; k < pts.length; k++) {
+    const p = pts[k], r = radii[k] || 0;
+    if (k === 0 || k === pts.length - 1 || r <= 0) { out.push(p); continue; }
+    const a = pts[k - 1], c = pts[k + 1];
+    const da = Math.hypot(a[0] - p[0], a[1] - p[1]), dc = Math.hypot(c[0] - p[0], c[1] - p[1]);
+    const ra = Math.min(r, da * 0.45), rc = Math.min(r, dc * 0.45);
+    const s = [p[0] + (a[0] - p[0]) / da * ra, p[1] + (a[1] - p[1]) / da * ra];
+    const e = [p[0] + (c[0] - p[0]) / dc * rc, p[1] + (c[1] - p[1]) / dc * rc];
+    for (let j = 0; j <= 10; j++) {
+      const t = j / 10, u = 1 - t;
+      out.push([u * u * s[0] + 2 * u * t * p[0] + t * t * e[0], u * u * s[1] + 2 * u * t * p[1] + t * t * e[1]]);
+    }
+  }
+  const res = [out[0]];
+  for (let k = 1; k < out.length; k++) {
+    const a = res[res.length - 1], b = out[k], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d < 1e-6) continue;
+    const n = Math.max(1, Math.ceil(d / maxSeg));
+    for (let j = 1; j <= n; j++) res.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+  }
+  return res;
+}
+// surface of revolution around a vertical axis; profile [r, y] walks with the outside on its right
+function lathe(M, prof, o) {
+  const S = o.segs, rows = prof.length, mat = o.mat || 0, fl = o.flutes;
+  const radius = (r, y, th) => {
+    if (!fl || r < 0.05) return r;
+    const band = smooth(fl.y0, fl.y0 + fl.fade, y) * (1 - smooth(fl.y1 - fl.fade, fl.y1, y));
+    return r - fl.depth * Math.pow(0.5 + 0.5 * Math.cos(th * fl.n), fl.sharp) * band;
+  };
+  const P = (i, th) => { const [r, y] = prof[i], rr = radius(r, y, th); return [o.cx + rr * Math.cos(th), y, o.cz + rr * Math.sin(th)]; };
+  const base = M.count;
+  for (let i = 0; i < rows; i++) {
+    const i0 = Math.max(0, i - 1), i1 = Math.min(rows - 1, i + 1);
+    const dr = prof[i1][0] - prof[i0][0], dy = prof[i1][1] - prof[i0][1];
+    for (let s = 0; s < S; s++) {
+      const th = s / S * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
+      const p = P(i, th);
+      const pa = P(i0, th), pb = P(i1, th), pt0 = P(i, th - 1e-3), pt1 = P(i, th + 1e-3);
+      const ax = pb[0] - pa[0], ay = pb[1] - pa[1], az = pb[2] - pa[2];
+      const bx = pt1[0] - pt0[0], by = pt1[1] - pt0[1], bz = pt1[2] - pt0[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const hx = dy * c, hy = -dr, hz = dy * sn;          // outward hint from the profile
+      let l = Math.hypot(nx, ny, nz);
+      if (l < 1e-9 || prof[i][0] < 1e-4) { nx = hx; ny = hy; nz = hz; l = Math.hypot(nx, ny, nz) || 1; }
+      if (nx * hx + ny * hy + nz * hz < 0) l = -l;
+      const tl = Math.hypot(ax, ay, az) || 1;
+      M.add(p, [nx / l, ny / l, nz / l], [ax / tl, ay / tl, az / tl], mat);
+    }
+  }
+  for (let i = 0; i < rows - 1; i++) for (let s = 0; s < S; s++) {
+    const s1 = (s + 1) % S, a = base + i * S + s, b = base + i * S + s1, c2 = base + (i + 1) * S + s1, d = base + (i + 1) * S + s;
+    M.tri(a, b, c2); M.tri(a, c2, d);
+  }
+}
+// slab with rounded edges: a stadium in XZ (centres x0..x1, radius R), y0..y1, edge radius b
+function stadiumSlab(M, x0, x1, R, y0, y1, b, mat) {
+  const NS = 176, NP = 14, NT = 9, rc = R - b, len = x1 - x0;
+  const per = 2 * len + 2 * Math.PI * rc;
+  const outline = [];
+  for (let n = 0; n < NS; n++) {
+    let m = n / NS * per;
+    if (m < len) { outline.push([x0 + m, rc, 0, 1]); continue; } m -= len;               // +z side, towards x1
+    if (m < Math.PI * rc) { const a = Math.PI / 2 - m / rc; outline.push([x1 + rc * Math.cos(a), rc * Math.sin(a), Math.cos(a), Math.sin(a)]); continue; } m -= Math.PI * rc;
+    if (m < len) { outline.push([x1 - m, -rc, 0, -1]); continue; } m -= len;
+    const a = -Math.PI / 2 - m / rc; outline.push([x0 + rc * Math.cos(a), rc * Math.sin(a), Math.cos(a), Math.sin(a)]);
+  }
+  const hh = (y1 - y0) / 2 - b, ym = (y0 + y1) / 2, qa = b * Math.PI / 2, ptot = 2 * qa + 2 * hh;
+  const profile = [];
+  for (let p = 0; p <= NP; p++) {
+    const m = p / NP * ptot;
+    if (m < qa) { const f = -Math.PI / 2 + m / b; profile.push([b * Math.cos(f), ym - hh + b * Math.sin(f), Math.cos(f), Math.sin(f)]); }
+    else if (m <= qa + 2 * hh) profile.push([b, ym - hh + (m - qa), 1, 0]);
+    else { const f = (m - qa - 2 * hh) / b; profile.push([b * Math.cos(f), ym + hh + b * Math.sin(f), Math.cos(f), Math.sin(f)]); }
+  }
+  const T = [1, 0, 0];
+  const rim = profile.map(([off, y, cn, sn]) => outline.map(([x, z, nx, nz]) => M.add([x + off * nx, y, z + off * nz], [nx * cn, sn, nz * cn], T, mat)));
+  for (let p = 0; p < NP; p++) for (let s = 0; s < NS; s++) { const s1 = (s + 1) % NS; M.tri(rim[p][s], rim[p][s1], rim[p + 1][s1]); M.tri(rim[p][s], rim[p + 1][s1], rim[p + 1][s]); }
+  const cx = (x0 + x1) / 2;
+  for (const [yf, ny, edge] of [[y1, 1, rim[NP]], [y0, -1, rim[0]]]) {
+    const rows = [[M.add([cx, yf, 0], [0, ny, 0], T, mat)]];
+    for (let m = 1; m < NT; m++) { const t = m / NT; rows.push(outline.map(([x, z]) => M.add([cx + t * (x - cx), yf, t * z], [0, ny, 0], T, mat))); }
+    rows.push(edge);
+    for (let s = 0; s < NS; s++) M.tri(rows[0][0], rows[1][s], rows[1][(s + 1) % NS]);
+    for (let m = 1; m < NT; m++) for (let s = 0; s < NS; s++) { const s1 = (s + 1) % NS; M.tri(rows[m][s], rows[m][s1], rows[m + 1][s1]); M.tri(rows[m][s], rows[m + 1][s1], rows[m + 1][s]); }
+  }
+}
+// Placeholder Soko. Every dimension comes from fitting a parametric model and camera to the
+// silhouette of the ACL hero photo (97.9 % overlap): units are body diameters, scaled so the
+// mixer is MODEL_H tall. Proportions follow the photo; absolute size is not known.
+//   flange  Ø1.18 x 0.14   body Ø1.00, 2.81 tall   spout plate 0.206 thick, flat, stadium ends,
+//   reach 3.71 from the body axis   aerator Ø0.70 x 0.21 with a Ø0.42 light insert
+//   collar Ø0.88 x 0.08 under the handle   handle Ø1.01 x 0.75, 50 fine flutes, chamfered edges
+function buildSoko() {
+  const M = new MeshBuilder();
+  const s = MODEL_H / 3.984;
+  const u = (v) => v * s;
+  const flR = u(0.59), flT = u(0.14), bodyR = u(0.5), plate0 = u(2.95), plate1 = u(3.156);
+  const tipC = u(-3.209), aerX = u(-3.19), aerR = u(0.35), aerB = u(2.737), insR = u(0.21);
+  const colR = u(0.44), col1 = u(3.237), knR = u(0.505), knTop = u(3.984), ch = u(0.022);
+  // flange + body, with a hairline step where the body meets the spout
+  lathe(M, roundPath([[flR, 0], [flR, flT], [bodyR, flT], [bodyR, plate0 - u(0.012)], [bodyR - u(0.008), plate0 - u(0.006)], [bodyR - u(0.008), plate0 + 0.002]],
+    [0, u(0.035), u(0.012), u(0.004), 0, 0]), { segs: 144, cx: 0, cz: 0 });
+  stadiumSlab(M, tipC, 0, bodyR, plate0, plate1, u(0.03), 0);
+  // aerator housing, then the light insert just below it
+  lathe(M, roundPath([[insR + u(0.01), aerB], [aerR, aerB], [aerR, plate0 + 0.002]], [0, u(0.025), 0]), { segs: 112, cx: aerX, cz: 0 });
+  lathe(M, roundPath([[0, aerB - u(0.012)], [insR, aerB - u(0.012)], [insR + u(0.01), aerB]], [0, u(0.008), 0]), { segs: 112, cx: aerX, cz: 0, mat: 1 });
+  // collar under the handle
+  lathe(M, roundPath([[colR, plate1 - 0.002], [colR, col1 + 0.001]], [0, 0]), { segs: 144, cx: 0, cz: 0 });
+  // fluted handle with chamfered top and bottom edges and a flat top
+  lathe(M, roundPath([[colR - 0.001, col1], [knR - ch, col1], [knR, col1 + ch], [knR, knTop - ch], [knR - ch, knTop], [0, knTop]], [0, u(0.006), u(0.006), u(0.006), u(0.006), 0], 0.006),
+    { segs: 1000, cx: 0, cz: 0, flutes: { n: 50, depth: u(0.02), sharp: 8, y0: col1 + 0.001, y1: knTop - 0.001, fade: ch * 0.6 } });
+  return { verts: new Float32Array(M.v), indices: new Uint32Array(M.i), outlet: [aerX, aerB - u(0.012), 0], name: null };
+}
+
+// =====================================================================
+// GLB / glTF loading (manufacturer CAD)
+// =====================================================================
+function parseGLTF(buf, fileName) {
+  const dv = new DataView(buf);
+  let json, bin = null;
+  if (dv.getUint32(0, true) === 0x46546C67) {               // 'glTF' binary
+    let off = 12;
+    while (off < buf.byteLength) {
+      const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);
+      if (type === 0x4E4F534A) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, off + 8, len)));
+      else if (type === 0x004E4942) bin = new Uint8Array(buf, off + 8, len);
+      off += 8 + len;
+    }
+  } else json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf)));
+  if (!json) throw new Error('This file is not a glTF model.');
+  if ((json.extensionsRequired || []).some((e) => /draco|meshopt/i.test(e))) throw new Error('This GLB uses mesh compression (Draco or Meshopt). Export it again without compression.');
+  const buffers = (json.buffers || []).map((b, i) => {
+    if (b.uri === undefined) return bin;
+    const m = /^data:[^;]*;base64,(.*)$/.exec(b.uri);
+    if (m) { const s = atob(m[1]), u8 = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) u8[k] = s.charCodeAt(k); return u8; }
+    throw new Error('This .gltf keeps its geometry in a separate file (' + b.uri + '). Export a single .glb instead.');
+  });
+  const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+  const READ = { 5126: ['getFloat32', 4], 5125: ['getUint32', 4], 5123: ['getUint16', 2], 5121: ['getUint8', 1], 5122: ['getInt16', 2], 5120: ['getInt8', 1] };
+  const accessor = (idx) => {
+    const a = json.accessors[idx], n = SIZE[a.type], [fn, bytes] = READ[a.componentType];
+    const out = new Float64Array(a.count * n);
+    if (a.bufferView === undefined) return out;
+    const bv = json.bufferViews[a.bufferView], src = buffers[bv.buffer];
+    const view = new DataView(src.buffer, src.byteOffset + (bv.byteOffset || 0) + (a.byteOffset || 0));
+    const stride = bv.byteStride || n * bytes;
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) out[i * n + c] = view[fn](i * stride + c * bytes, true);
+    return out;
+  };
+  const compose = (node) => {
+    if (node.matrix) return Float32Array.from(node.matrix);
+    const [tx, ty, tz] = node.translation || [0, 0, 0], [qx, qy, qz, qw] = node.rotation || [0, 0, 0, 1], [sx, sy, sz] = node.scale || [1, 1, 1];
+    return new Float32Array([
+      (1 - 2 * (qy * qy + qz * qz)) * sx, 2 * (qx * qy + qz * qw) * sx, 2 * (qx * qz - qy * qw) * sx, 0,
+      2 * (qx * qy - qz * qw) * sy, (1 - 2 * (qx * qx + qz * qz)) * sy, 2 * (qy * qz + qx * qw) * sy, 0,
+      2 * (qx * qz + qy * qw) * sz, 2 * (qy * qz - qx * qw) * sz, (1 - 2 * (qx * qx + qy * qy)) * sz, 0,
+      tx, ty, tz, 1]);
+  };
+  const P = [], Nn = [], I = [];
+  const visit = (ni, parent) => {
+    const node = json.nodes[ni], world = mul4(parent, compose(node));
+    if (node.mesh !== undefined) {
+      const nmat = inv4(world);  // normals use the inverse transpose
+      for (const prim of json.meshes[node.mesh].primitives) {
+        if (prim.mode !== undefined && prim.mode !== 4) continue;
+        if (prim.attributes.POSITION === undefined) continue;
+        const pos = accessor(prim.attributes.POSITION), nor = prim.attributes.NORMAL !== undefined ? accessor(prim.attributes.NORMAL) : null;
+        const count = pos.length / 3, base = P.length / 3;
+        for (let k = 0; k < count; k++) {
+          const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
+          P.push(world[0] * x + world[4] * y + world[8] * z + world[12], world[1] * x + world[5] * y + world[9] * z + world[13], world[2] * x + world[6] * y + world[10] * z + world[14]);
+          if (nor) {
+            const a = nor[k * 3], b = nor[k * 3 + 1], c = nor[k * 3 + 2];
+            const nx = nmat[0] * a + nmat[1] * b + nmat[2] * c, ny = nmat[4] * a + nmat[5] * b + nmat[6] * c, nz = nmat[8] * a + nmat[9] * b + nmat[10] * c;
+            const l = Math.hypot(nx, ny, nz) || 1; Nn.push(nx / l, ny / l, nz / l);
+          } else Nn.push(NaN, 0, 0);
+        }
+        if (prim.indices !== undefined) { const ix = accessor(prim.indices); for (let k = 0; k < ix.length; k++) I.push(base + ix[k]); }
+        else for (let k = 0; k < count; k++) I.push(base + k);
+      }
+    }
+    for (const c of node.children || []) visit(c, world);
+  };
+  const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  const scene = json.scenes ? json.scenes[json.scene || 0] : { nodes: (json.nodes || []).map((_, i) => i) };
+  for (const n of scene.nodes) visit(n, ID);
+  if (!I.length) throw new Error('No triangle meshes were found in this file.');
+  // fill in missing normals (smooth, from faces)
+  if (Nn.some((v, k) => k % 3 === 0 && Number.isNaN(v))) {
+    const acc = new Float64Array(P.length);
+    for (let k = 0; k < I.length; k += 3) {
+      const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3;
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (const q of [a, b, c]) { acc[q] += nx; acc[q + 1] += ny; acc[q + 2] += nz; }
+    }
+    for (let k = 0; k < Nn.length; k += 3) if (Number.isNaN(Nn[k])) { const l = Math.hypot(acc[k], acc[k + 1], acc[k + 2]) || 1; Nn[k] = acc[k] / l; Nn[k + 1] = acc[k + 1] / l; Nn[k + 2] = acc[k + 2] / l; }
+  }
+  return { P: Float64Array.from(P), N: Float64Array.from(Nn), I: Uint32Array.from(I), name: fileName };
+}
+// fit to MODEL_H, base centre at the origin, optional extra quarter turns about X (CAD often has Z up)
+function prepareModel(raw, upTurns) {
+  const n = raw.P.length / 3;
+  const P = new Float64Array(raw.P), Nn = new Float64Array(raw.N);
+  for (let t = 0; t < upTurns; t++) for (let k = 0; k < n * 3; k += 3) {
+    let y = P[k + 1], z = P[k + 2]; P[k + 1] = -z; P[k + 2] = y;
+    y = Nn[k + 1]; z = Nn[k + 2]; Nn[k + 1] = -z; Nn[k + 2] = y;
+  }
+  let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let k = 0; k < n * 3; k += 3) for (let c = 0; c < 3; c++) { mn[c] = Math.min(mn[c], P[k + c]); mx[c] = Math.max(mx[c], P[k + c]); }
+  const s = MODEL_H / Math.max(1e-9, mx[1] - mn[1]);
+  // base centre: average of the lowest 3 % of the height
+  let bx = 0, bz = 0, bn = 0;
+  for (let k = 0; k < n * 3; k += 3) if (P[k + 1] < mn[1] + (mx[1] - mn[1]) * 0.03) { bx += P[k]; bz += P[k + 2]; bn++; }
+  bx /= bn; bz /= bn;
+  const verts = new Float32Array(n * 10);
+  let best = -1, bestD = -1;
+  for (let v = 0; v < n; v++) {
+    const k = v * 3, o = v * 10;
+    const x = (P[k] - bx) * s, y = (P[k + 1] - mn[1]) * s, z = (P[k + 2] - bz) * s;
+    const nx = Nn[k], ny = Nn[k + 1], nz = Nn[k + 2];
+    verts[o] = x; verts[o + 1] = y; verts[o + 2] = z; verts[o + 3] = nx; verts[o + 4] = ny; verts[o + 5] = nz;
+    // brushing runs vertically on upright faces and along X on flat ones
+    let tx = -nx * ny, ty = 1 - ny * ny, tz = -nz * ny;
+    if (Math.abs(ny) > 0.9) { tx = 1 - nx * nx; ty = -ny * nx; tz = -nz * nx; }
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    verts[o + 6] = tx / tl; verts[o + 7] = ty / tl; verts[o + 8] = tz / tl; verts[o + 9] = 0;
+    // the outlet: a downward face, well above the bench, as far from the base as possible
+    if (ny < -0.85 && y > MODEL_H * 0.35) { const d = Math.hypot(x, z); if (d > bestD) { bestD = d; best = v; } }
+  }
+  let outlet = null;
+  if (best >= 0 && bestD > 0.35) {
+    // the aerator is the lowest downward face out along the spout (below the spout's own underside)
+    const ox = verts[best * 10], oz = verts[best * 10 + 2];
+    const near = [];
+    for (let v = 0; v < n; v++) {
+      const o = v * 10;
+      if (verts[o + 4] > -0.85 || verts[o + 1] < MODEL_H * 0.35) continue;
+      if (Math.hypot(verts[o] - ox, verts[o + 2] - oz) < 0.3) near.push(o);
+    }
+    let minY = Infinity; for (const o of near) minY = Math.min(minY, verts[o + 1]);
+    let cx = 0, cy = 0, cz = 0, cn = 0;
+    for (const o of near) if (verts[o + 1] < minY + 0.02) { cx += verts[o]; cy += verts[o + 1]; cz += verts[o + 2]; cn++; }
+    if (cn) outlet = [cx / cn, cy / cn, cz / cn];
+  }
+  return { verts, indices: raw.I, outlet, name: raw.name, tris: raw.I.length / 3 };
+}
+// blob proxies for contact shadows: centroids of vertex clusters
+function shadowProxies(verts) {
+  const cell = [0.22, 0.17, 0.22], map = new Map();
+  for (let o = 0; o < verts.length; o += 10) {
+    const key = Math.floor(verts[o] / cell[0]) + ',' + Math.floor(verts[o + 1] / cell[1]) + ',' + Math.floor(verts[o + 2] / cell[2]);
+    let e = map.get(key); if (!e) map.set(key, e = [0, 0, 0, 0]);
+    e[0] += verts[o]; e[1] += verts[o + 1]; e[2] += verts[o + 2]; e[3]++;
+  }
+  const list = [...map.values()].filter((e) => e[3] > 3).map((e) => [e[0] / e[3], e[1] / e[3], e[2] / e[3]]);
+  list.sort((a, b) => a[1] - b[1]);
+  return list.slice(0, 48);
+}
+
+// =====================================================================
+// WGSL
+// =====================================================================
+const WGSL = /* wgsl */`
+struct U {
+  viewProj: mat4x4f,
+  invViewProj: mat4x4f,
+  camPos: vec4f,    // xyz, time
+  res: vec4f,
+  sun: vec4f,       // direction towards the sun, window intensity
+  sunCol: vec4f,    // rgb, overhead softbox intensity
+  fin: vec4f,       // base colour, roughness
+  fin2: vec4f,      // anisotropy, metallic, streaks, -
+  bg: vec4f,        // set colour
+  basin: vec4f,     // centre x, centre z, semi-axis x, semi-axis z
+  basin2: vec4f,    // depth, water front 0..1, basin on, stream radius scale
+  aer: vec4f,       // water outlet xyz, stream radius
+  com: vec4f,       // model centre xz, -, proxy count
+  spheres: array<vec4f, 48>,
+};
+@group(0) @binding(0) var<uniform> u: U;
+const PI = 3.14159265;
+
+fn hash11(p: f32) -> f32 { var x = fract(p * 0.1031); x *= x + 33.33; x *= x + x; return fract(x); }
+fn vnoise1(x: f32) -> f32 { let i = floor(x); let f = fract(x); let w = f * f * (3.0 - 2.0 * f); return mix(hash11(i), hash11(i + 1.0), w); }
+fn toSRGB(c: vec3f) -> vec3f {
+  let x = clamp(c, vec3f(0.0), vec3f(1.0));
+  return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - 0.055, 12.92 * x, x <= vec3f(0.0031308));
+}
+// hue-preserving highlight shoulder: untouched below 0.8
+fn shoulder(c: vec3f) -> vec3f {
+  let m = max(c.r, max(c.g, c.b));
+  if (m <= 0.8) { return c; }
+  let nm = 0.8 + 0.2 * (1.0 - exp(-(m - 0.8) / 0.2));
+  return c * (nm / m);
+}
+
+// ---------------------------------------------------------------- studio environment
+fn rectLight(d: vec3f, W: vec3f, halfSize: vec2f, soft: f32) -> f32 {
+  let up = select(vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(W.y) > 0.95);
+  let Ub = normalize(cross(up, W));
+  let Vb = cross(W, Ub);
+  let dw = dot(d, W);
+  if (dw <= 0.05) { return 0.0; }
+  let uv = vec2f(dot(d, Ub), dot(d, Vb)) / dw;
+  let q = abs(uv) - halfSize;
+  let sd = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0);
+  return (1.0 - smoothstep(-soft * 0.5, soft, sd)) / (1.0 + soft * 2.5);
+}
+fn env(d: vec3f, rough: f32) -> vec3f {
+  let w = u.bg.rgb;
+  let soft = 0.015 + rough * 0.85;
+  // studio walls stay a little darker than the softboxes so polished metal has contrast to reflect;
+  // the floor reads as a deeper band; a broad front fill keeps chrome bright where it faces you
+  var c = mix(w * 0.32, w * 0.7, smoothstep(-0.1 - soft * 0.3, 0.08 + soft * 0.3, d.y));
+  c = mix(c, w * 0.98, smoothstep(0.3, 0.9, d.y));
+  c += vec3f(1.0, 0.98, 0.95) * 0.7 * rectLight(d, normalize(vec3f(0.1, 0.16, 1.0)), vec2f(1.1, 0.3), soft);
+  c += u.sunCol.rgb * u.sunCol.w * rectLight(d, normalize(vec3f(0.0, 1.0, 0.18)), vec2f(0.6, 0.45), soft);
+  c += u.sunCol.rgb * u.sun.w * rectLight(d, u.sun.xyz, vec2f(0.32, 0.5), soft);
+  c += vec3f(1.0, 0.98, 0.95) * 1.15 * rectLight(d, normalize(vec3f(-0.92, 0.22, -0.4)), vec2f(0.07, 0.65), soft);
+  c += vec3f(1.0, 0.98, 0.95) * 0.95 * rectLight(d, normalize(vec3f(0.94, 0.18, -0.25)), vec2f(0.07, 0.65), soft);
+  return c;
+}
+fn ggx(N: vec3f, V: vec3f, L: vec3f, rough: f32) -> f32 {
+  let H = normalize(V + L);
+  let a = rough * rough; let a2 = a * a;
+  let ndh = max(dot(N, H), 0.0); let ndl = max(dot(N, L), 0.0); let ndv = max(dot(N, V), 1e-3);
+  let dd = ndh * ndh * (a2 - 1.0) + 1.0;
+  let k = a * 0.5;
+  let G = (ndl / (ndl * (1.0 - k) + k)) * (ndv / (ndv * (1.0 - k) + k));
+  return a2 / (PI * dd * dd) * G / (4.0 * ndv * max(ndl, 1e-3)) * ndl;
+}
+// split-sum environment BRDF (Karis' analytic fit)
+fn envBRDF(f0: vec3f, rough: f32, ndv: f32) -> vec3f {
+  let c0 = vec4f(-1.0, -0.0275, -0.572, 0.022);
+  let c1 = vec4f(1.0, 0.0425, 1.04, -0.04);
+  let r = rough * c0 + c1;
+  let a004 = min(r.x * r.x, exp2(-9.28 * ndv)) * r.x + r.y;
+  let ab = vec2f(-1.04, 1.04) * a004 + r.zw;
+  return f0 * ab.x + ab.y;
+}
+
+// ---------------------------------------------------------------- benchtop, basin, shadows
+fn opening(q: vec2f) -> f32 { let d = (q - u.basin.xy) / u.basin.zw; return dot(d, d); }
+fn occlusion(p: vec3f) -> f32 {
+  let dc = p.xz - u.com.xy;
+  if (dot(dc, dc) > 25.0) { return 0.0; }
+  let L = u.sun.xyz;
+  let n = i32(u.com.w);
+  var ao = 0.0; var sh = 0.0;
+  for (var k = 0; k < n; k++) {
+    let s = u.spheres[k];
+    let d = vec3f(s.x, max(s.y, s.w * 0.85), s.z) - p;
+    let l2 = max(dot(d, d), 1e-4);
+    if (l2 > 9.0) { continue; }
+    let l = sqrt(l2);
+    ao += clamp(d.y / l, 0.0, 1.0) * s.w * s.w / l2;
+    let t = dot(d, L);
+    if (t > 0.0) {
+      let perp = length(d - L * t);
+      let pen = 0.03 + t * 0.35;
+      sh = max(sh, 1.0 - smoothstep(s.w * 0.7 - pen * 0.4, s.w * 0.7 + pen, perp));
+    }
+  }
+  let contact = 1.0 - exp(-ao * 0.5);
+  return clamp(contact * 0.6 + sh * 0.42 * smoothstep(0.05, 0.3, L.y), 0.0, 0.85);
+}
+fn bench(p: vec3f) -> vec3f {
+  return u.bg.rgb * mix(vec3f(1.0), vec3f(0.6, 0.56, 0.51), occlusion(p));
+}
+fn bowl(ro: vec3f, rd: vec3f) -> vec3f {
+  let S = vec3f(u.basin.z, u.basin2.x, u.basin.w);
+  let C = vec3f(u.basin.x, 0.0, u.basin.y);
+  let o = (ro - C) / S; let dd = rd / S;
+  let A = dot(dd, dd); let B = dot(o, dd); let Cc = dot(o, o) - 1.0;
+  let disc = B * B - A * Cc;
+  if (disc < 0.0) { return u.bg.rgb; }
+  let t2 = (-B + sqrt(disc)) / A;
+  let p = ro + rd * t2;
+  let n = -normalize((p - C) / (S * S));
+  let L = u.sun.xyz;
+  let depthF = clamp(-p.y / u.basin2.x, 0.0, 1.0);
+  // shadow of the benchtop lip, and of the mixer
+  var lit = 0.0;
+  if (L.y > 0.02) { let q = p.xz + L.xz * (-p.y / L.y); lit = 1.0 - smoothstep(0.9, 1.06, opening(q)); }
+  let occ = occlusion(p);
+  let albedo = vec3f(0.86, 0.85, 0.83);
+  let ndl = max(dot(n, L), 0.0);
+  let amb = mix(0.62, 0.3, depthF) * (0.55 + 0.45 * n.y);
+  var col = albedo * (u.sunCol.rgb * u.sun.w * 0.28 * ndl * lit * (1.0 - occ) + u.bg.rgb * amb * (1.0 - occ * 0.6));
+  // glaze
+  let R = reflect(rd, n);
+  let fr = 0.04 + 0.96 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+  col += env(R, 0.1) * fr * 0.8;
+  // drain
+  let dr = length(p.xz - C.xz);
+  if (dr < 0.048) {
+    col = env(R, 0.12) * vec3f(0.55, 0.56, 0.57) * (0.5 + 0.5 * lit);
+    if (dr < 0.036 && fract(dr * 60.0) < 0.45) { col *= 0.25; }
+  }
+  // running water: rings spreading from where the stream lands
+  let water = smoothstep(0.92, 1.0, u.basin2.y);
+  if (water > 0.0) {
+    let rings = max(0.0, sin(dr * 95.0 - u.camPos.w * 15.0)) * exp(-dr * 9.0) * water;
+    col = col * mix(1.0, 0.92, water * exp(-dr * 6.0)) + vec3f(rings * 0.12);
+  }
+  // cut stone edge of the benchtop
+  col = mix(col, u.bg.rgb * 0.78, smoothstep(-0.028, -0.018, p.y));
+  return col;
+}
+fn background(ro: vec3f, rd: vec3f) -> vec3f {
+  let basinOn = u.basin2.z > 0.5;
+  if (basinOn && ro.y < -1e-4) { return bowl(ro, rd); }
+  var c = u.bg.rgb;
+  if (rd.y < -1e-5) {
+    let t = -ro.y / rd.y;
+    if (t > 0.0) {
+      let p = ro + rd * t;
+      if (basinOn && opening(p.xz) < 1.0) { return bowl(ro, rd); }
+      c = bench(p);
+    }
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------- backdrop pass
+struct FullOut { @builtin(position) pos: vec4f };
+@vertex fn vsFull(@builtin(vertex_index) vi: u32) -> FullOut {
+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+  var o: FullOut; o.pos = vec4f(p[vi], 0.0, 1.0); return o;
+}
+@fragment fn fsBg(i: FullOut) -> @location(0) vec4f {
+  let ndc = vec2f(i.pos.x * u.res.z * 2.0 - 1.0, 1.0 - i.pos.y * u.res.w * 2.0);
+  let a = u.invViewProj * vec4f(ndc, 0.0, 1.0);
+  let b = u.invViewProj * vec4f(ndc, 1.0, 1.0);
+  let rd = normalize(b.xyz / b.w - a.xyz / a.w);
+  return vec4f(toSRGB(shoulder(background(u.camPos.xyz, rd))), 1.0);
+}
+
+// ---------------------------------------------------------------- mixer
+struct MOut {
+  @builtin(position) pos: vec4f,
+  @location(0) world: vec3f,
+  @location(1) n: vec3f,
+  @location(2) t: vec3f,
+  @location(3) mat: f32,
+};
+@vertex fn vsMixer(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) t: vec3f, @location(3) m: f32) -> MOut {
+  var o: MOut;
+  o.pos = u.viewProj * vec4f(p, 1.0);
+  o.world = p; o.n = n; o.t = t; o.mat = m;
+  return o;
+}
+@fragment fn fsMixer(i: MOut, @builtin(front_facing) ff: bool) -> @location(0) vec4f {
+  var N = normalize(i.n);
+  if (!ff) { N = -N; }                              // CAD exports are not always consistently wound
+  let V = normalize(u.camPos.xyz - i.world);
+  var T = i.t - N * dot(N, i.t);
+  if (dot(T, T) < 1e-6) { T = cross(N, vec3f(0.0, 0.0, 1.0)); }
+  T = normalize(T);
+  let Bt = cross(N, T);
+  let L = u.sun.xyz;
+  let ndv = max(dot(N, V), 1e-3);
+  var aniso = u.fin2.x;
+  var metal = u.fin2.y;
+  var base = u.fin.rgb;
+  // brushing streaks run along the tangent
+  let sc = dot(i.world, Bt);
+  let streak = ((vnoise1(sc * 520.0) * 0.6 + vnoise1(sc * 1900.0 + 7.0) * 0.4) - 0.5) * u.fin2.z;
+  var rough = clamp(u.fin.w * (1.0 + streak * 0.7), 0.03, 1.0);
+  if (i.mat > 0.5) {
+    // aerator insert: light grey, as in the product photo, with a faint mesh
+    let g = fract(i.world.xz * 160.0) - 0.5;
+    base = vec3f(0.62, 0.62, 0.6) * mix(0.82, 1.0, smoothstep(0.15, 0.3, length(g)));
+    rough = 0.45; metal = 0.0; aniso = 0.0;
+  }
+  let R = reflect(-V, N);
+  var spec = vec3f(0.0);
+  let spread = aniso * rough * 0.95;
+  for (var k = -2; k <= 2; k++) { spec += env(normalize(R + T * (f32(k) * 0.5 * spread)), rough * (1.0 - 0.45 * aniso)); }
+  spec *= 0.2;
+  // the benchtop occludes what sits close to it
+  let ao = mix(0.42, 1.0, smoothstep(0.0, 0.09, i.world.y));
+  let specOcc = ao * mix(1.0, 0.55, smoothstep(0.0, -0.7, R.y) * (1.0 - smoothstep(0.0, 0.25, i.world.y)));
+  let F0 = mix(vec3f(0.04), base, metal);
+  var col = spec * envBRDF(F0, rough, ndv) * specOcc;
+  col += (1.0 - metal) * base * env(N, 1.0) * 1.2 * ao;
+  let H = normalize(V + L);
+  let Fh = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
+  let ndl = max(dot(N, L), 0.0);
+  col += u.sunCol.rgb * u.sun.w * 0.3 * (ggx(N, V, L, max(rough, 0.07)) * Fh + (1.0 - metal) * base * ndl / PI);
+  return vec4f(toSRGB(shoulder(col)), 1.0);
+}
+
+// ---------------------------------------------------------------- water
+fn streamR(fall: f32, th: f32, t: f32) -> f32 {
+  let r0 = u.aer.w * u.basin2.w / pow(1.0 + fall * 3.0, 0.25);
+  return r0 * (1.0 + 0.05 * sin(fall * 34.0 - t * 22.0) + 0.018 * sin(fall * 83.0 - t * 41.0 + th));
+}
+struct WOut { @builtin(position) pos: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) fall: f32 };
+@vertex fn vsWater(@location(0) q: vec2f) -> WOut {
+  let th = q.x * 2.0 * PI;
+  let t = u.camPos.w;
+  let top = u.aer.xyz;
+  let bottomY = -u.basin2.x + 0.01;
+  let fall = q.y * (top.y - bottomY);
+  let r = streamR(fall, th, t);
+  let dr = (streamR(fall + 0.004, th, t) - streamR(fall - 0.004, th, t)) / 0.008;
+  var o: WOut;
+  o.world = vec3f(top.x + r * cos(th), top.y - fall, top.z + r * sin(th));
+  o.n = normalize(vec3f(cos(th), dr, sin(th)));
+  o.fall = fall;
+  o.pos = u.viewProj * vec4f(o.world, 1.0);
+  return o;
+}
+@fragment fn fsWater(i: WOut) -> @location(0) vec4f {
+  let total = u.aer.y + u.basin2.x;
+  if (i.fall > u.basin2.y * total) { discard; }
+  let cam = u.camPos.xyz;
+  if (i.world.y < 0.0) {
+    // hidden behind the benchtop around the opening
+    let s = cam.y / (cam.y - i.world.y);
+    let q = cam + (i.world - cam) * s;
+    if (opening(q.xz) > 1.0) { discard; }
+  }
+  let N = normalize(i.n);
+  let V = normalize(cam - i.world);
+  let ndv = max(dot(N, V), 0.0);
+  let F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+  // light enters and leaves the column, so the scene behind is bent only part of the way
+  let refr = refract(-V, N, 1.0 / 1.33);
+  let exitDir = normalize(mix(-V, refr, 0.45));
+  let through = background(i.world + exitDir * 0.01, exitDir) * vec3f(0.97, 0.99, 1.0);
+  // a falling column focuses light: clear in the middle, bright glints and darker rims at the edges
+  let L = u.sun.xyz;
+  var col = through * (1.0 - F) * 1.06 + env(reflect(-V, N), 0.02) * F * 1.3;
+  col += u.sunCol.rgb * u.sun.w * 0.25 * ggx(N, V, L, 0.06);
+  col += vec3f(1.0) * 0.5 * pow(max(dot(reflect(-V, N), normalize(vec3f(-0.92, 0.22, -0.4))), 0.0), 60.0);
+  let a = clamp(0.3 + 0.55 * (1.0 - ndv) + F, 0.0, 0.92);
+  return vec4f(toSRGB(shoulder(col)), a);
+}
+`;
+
+// =====================================================================
+// app
+// =====================================================================
+const canvas = $('#gpu'), intro = $('.intro'), panel = $('.panel');
+function fail(msg) { $('#fallback').hidden = false; $('#fallbackDetail').textContent = msg; document.body.classList.add('no-gpu'); }
+let toastTimer = 0;
+function toast(msg, ms = 4200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
+
+async function main() {
+  if (!('gpu' in navigator)) return fail('This browser does not expose navigator.gpu.');
+  let adapter = null;
+  try { adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); } catch (e) { /* handled below */ }
+  if (!adapter) return fail('No compatible GPU adapter was found (WebGPU may be disabled or blocklisted).');
+  let device;
+  try { device = await adapter.requestDevice(); } catch (e) { return fail('The GPU device could not be created: ' + e.message); }
+  device.lost.then((info) => { if (info.reason !== 'destroyed') fail('The GPU device was lost: ' + info.message); });
+  device.addEventListener?.('uncapturederror', (ev) => console.error('WebGPU:', ev.error.message));
+  const ctx = canvas.getContext('webgpu');
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  ctx.configure({ device, format, alphaMode: 'opaque' });
+  const module = device.createShaderModule({ code: WGSL });
+  const info = await module.getCompilationInfo();
+  const errs = info.messages.filter((m) => m.type === 'error');
+  if (errs.length) { console.error(errs.map((m) => `${m.lineNum}:${m.linePos} ${m.message}`).join('\n')); return fail('Shader compilation failed.'); }
+
+  // ---------------------------------------------------------------- pipelines
+  const MS = 4;
+  const UF = 80 + 48 * 4;
+  const uData = new Float32Array(UF);
+  const ubo = device.createBuffer({ size: UF * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const depthState = (write, cmp) => ({ format: 'depth24plus', depthWriteEnabled: write, depthCompare: cmp });
+  const bgPipe = device.createRenderPipeline({ layout: 'auto', vertex: { module, entryPoint: 'vsFull' }, fragment: { module, entryPoint: 'fsBg', targets: [{ format }] }, depthStencil: depthState(false, 'always'), multisample: { count: MS } });
+  const mixerPipe = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vsMixer', buffers: [{ arrayStride: 40, attributes: [
+      { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
+      { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }] },
+    fragment: { module, entryPoint: 'fsMixer', targets: [{ format }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: depthState(true, 'less'), multisample: { count: MS },
+  });
+  const waterPipe = device.createRenderPipeline({
+    layout: 'auto',
+    vertex: { module, entryPoint: 'vsWater', buffers: [{ arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] }] },
+    fragment: { module, entryPoint: 'fsWater', targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: depthState(false, 'less'), multisample: { count: MS },
+  });
+  const bindFor = (pipe) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ubo } }] });
+  const bgBG = bindFor(bgPipe), mixerBG = bindFor(mixerPipe), waterBG = bindFor(waterPipe);
+
+  // water tube (theta, v)
+  const WT = 28, WV = 140, wv = [], wi = [];
+  for (let j = 0; j <= WV; j++) for (let k = 0; k <= WT; k++) wv.push(k / WT, j / WV);
+  for (let j = 0; j < WV; j++) for (let k = 0; k < WT; k++) { const a = j * (WT + 1) + k, b = a + 1, c = a + WT + 1, d = c + 1; wi.push(a, c, b, b, c, d); }
+  const mkBuf = (data, usage) => { const b = device.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: usage | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(b, 0, data); return b; };
+  const waterVB = mkBuf(new Float32Array(wv), GPUBufferUsage.VERTEX), waterIB = mkBuf(new Uint32Array(wi), GPUBufferUsage.INDEX), waterCount = wi.length;
+
+  // ---------------------------------------------------------------- model
+  let model = null, modelVB = null, modelIB = null, proxies = [], rawCAD = null, upTurns = 0;
+  function setModel(m) {
+    modelVB?.destroy(); modelIB?.destroy();
+    model = m;
+    modelVB = mkBuf(m.verts, GPUBufferUsage.VERTEX);
+    modelIB = mkBuf(m.indices, GPUBufferUsage.INDEX);
+    proxies = shadowProxies(m.verts);
+    let mnx = Infinity, mxx = -Infinity, mnz = Infinity, mxz = -Infinity;
+    for (let o = 0; o < m.verts.length; o += 10) { mnx = Math.min(mnx, m.verts[o]); mxx = Math.max(mxx, m.verts[o]); mnz = Math.min(mnz, m.verts[o + 2]); mxz = Math.max(mxz, m.verts[o + 2]); }
+    if (m.outlet) { mnx = Math.min(mnx, m.outlet[0] - 0.6); mxx = Math.max(mxx, m.outlet[0] + 0.6); mnz = Math.min(mnz, m.outlet[2] - 0.44); mxz = Math.max(mxz, m.outlet[2] + 0.44); }   // keep the basin in frame
+    m.center = [(mnx + mxx) / 2, MODEL_H * 0.47, (mnz + mxz) / 2];
+    m.radius = Math.max(0.8, (mxx - mnx) / 2 + 0.12);
+    waterBtn.disabled = !m.outlet;
+    if (!m.outlet) setWater(false);
+  }
+  const placeholder = buildSoko();
+
+  // ---------------------------------------------------------------- targets
+  let W = 0, H = 0, msaaTex, depthTex;
+  function resize() {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cw * ch * dpr * dpr > 3.4e6) dpr = Math.sqrt(3.4e6 / (cw * ch));
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    if (w === W && h === H) return;
+    W = w; H = h; canvas.width = W; canvas.height = H;
+    msaaTex?.destroy(); depthTex?.destroy();
+    msaaTex = device.createTexture({ size: [W, H], format, sampleCount: MS, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    depthTex = device.createTexture({ size: [W, H], format: 'depth24plus', sampleCount: MS, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  }
+
+  // ---------------------------------------------------------------- camera
+  // default view = the ACL hero photo's camera (solved from the photo): 9.5 deg above, spout turned 41 deg towards you
+  const cam = { yaw: -0.715, pitch: 0.165, vyaw: 0, zoom: 1, fov: 18 * Math.PI / 180, eye: [0, 0, 4], vp: null, ivp: null, target: [-0.4, 0.62, 0] };
+  function updateCamera(dt) {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    const ir = intro.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+    let x0 = 0, x1 = cw, y0 = 0, y1 = ch;
+    if (cw < 760) { y0 = ir.bottom + 4; y1 = pr.top - 4; } else { x0 = Math.max(0, ir.right - 0.06 * cw); x1 = pr.left - 12; }
+    const fw = Math.max(140, x1 - x0), fh = Math.max(140, y1 - y0);
+    const R = model.radius;
+    const pxPerUnit = Math.min(fw * 0.5 / R, fh * 0.5 / (MODEL_H * 0.62));
+    const dist = Math.min(18, Math.max(1.4, (ch / 2) / (Math.tan(cam.fov / 2) * pxPerUnit) / cam.zoom));
+    const k = 1 - Math.exp(-dt * 6);
+    for (let c = 0; c < 3; c++) cam.target[c] += (model.center[c] - cam.target[c]) * k;
+    const cp = Math.cos(cam.pitch);
+    cam.eye = [cam.target[0] + dist * Math.sin(cam.yaw) * cp, cam.target[1] + dist * Math.sin(cam.pitch), cam.target[2] + dist * Math.cos(cam.yaw) * cp];
+    const view = lookAt(cam.eye, cam.target, [0, 1, 0]);
+    const proj = perspective(cam.fov, cw / ch, 0.05, 60);
+    const sx = ((x0 + x1) / 2 - cw / 2) / (cw / 2), sy = (ch / 2 - (y0 + y1) / 2) / (ch / 2);
+    for (let c = 0; c < 4; c++) { proj[c * 4] += sx * proj[c * 4 + 3]; proj[c * 4 + 1] += sy * proj[c * 4 + 3]; }
+    cam.vp = mul4(proj, view); cam.ivp = inv4(cam.vp);
+  }
+
+  // ---------------------------------------------------------------- state & controls
+  const state = { finish: 'black', tod: 0.29, water: false, waterFront: 0, waterR: 0, spin: true, idle: 0 };
+  const cur = { base: FINISHES.black.base.slice(), rough: FINISHES.black.rough, aniso: 0, metal: 0, streak: 0 };
+  const waterBtn = $('#water'), spinBtn = $('#spin');
+  function setFinish(key) {
+    state.finish = key;
+    const f = FINISHES[key];
+    $('#finishName').textContent = f.name; $('#finishCode').textContent = f.code;
+    document.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.finish === key)));
+  }
+  document.querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => setFinish(b.dataset.finish)));
+  const tod = $('#tod');
+  const clock = (t) => { const mins = Math.round((7 + t * 12) * 60 / 10) * 10, h = Math.floor(mins / 60), m = mins % 60; return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+  tod.addEventListener('input', () => { state.tod = tod.value / 1000; $('#todOut').textContent = clock(state.tod); });
+  $('#todOut').textContent = clock(state.tod);
+  function setWater(v) { state.water = v; waterBtn.setAttribute('aria-pressed', String(v)); }
+  waterBtn.addEventListener('click', () => setWater(!state.water));
+  spinBtn.addEventListener('click', () => { state.spin = !state.spin; spinBtn.setAttribute('aria-pressed', String(state.spin)); state.idle = 99; });
+
+  // ---------------------------------------------------------------- loading CAD
+  const fileInput = $('#file');
+  $('#loadBtn').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); fileInput.value = ''; });
+  async function loadFile(file) {
+    if (!/\.(glb|gltf)$/i.test(file.name)) {
+      toast(/\.(step|stp|igs|iges|sldprt|stl|obj|fbx|3dm)$/i.test(file.name)
+        ? `${file.name} needs converting first. Export it as .glb (for example with Blender or CAD Assistant), then load the .glb here.`
+        : 'Please choose a .glb or .gltf file.', 6500);
+      return;
+    }
+    try {
+      toast(`Loading ${file.name}…`, 20000);
+      rawCAD = parseGLTF(await file.arrayBuffer(), file.name);
+      upTurns = 0;
+      applyCAD();
+      toast(`Loaded ${file.name}.`);
+    } catch (e) { console.error(e); toast(e.message || 'This file could not be read.', 6500); }
+  }
+  function applyCAD() {
+    const m = prepareModel(rawCAD, upTurns);
+    setModel(m);
+    $('#modelStatus').innerHTML = '';
+    const b = document.createElement('b'); b.textContent = m.name;
+    $('#modelStatus').append(b, document.createTextNode(` · ${m.tris.toLocaleString('en-AU')} triangles, fitted to the view.` + (m.outlet ? '' : ' No water outlet found.')));
+    $('#uprightBtn').hidden = false; $('#placeholderBtn').hidden = false;
+  }
+  $('#uprightBtn').addEventListener('click', () => { if (!rawCAD) return; upTurns = (upTurns + 1) % 4; applyCAD(); });
+  $('#placeholderBtn').addEventListener('click', () => {
+    rawCAD = null; setModel(placeholder);
+    $('#modelStatus').innerHTML = '<b>Placeholder model</b> &middot; not to scale.<span class="more"> Built from the product photo. Load the manufacturer&rsquo;s CAD file to see the real Soko.</span>';
+    $('#uprightBtn').hidden = true; $('#placeholderBtn').hidden = true;
+  });
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; document.body.classList.add('dragover'); });
+  window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragover'); } });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragover'); const f = e.dataTransfer?.files?.[0]; if (f) loadFile(f); });
+
+  // ---------------------------------------------------------------- orbit: drag, inertia, wheel, pinch
+  const pointers = new Map();
+  let pinch0 = 0, zoom0 = 1;
+  canvas.addEventListener('pointerdown', (e) => {
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* synthetic pointer */ }
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    canvas.classList.add('dragging'); cam.vyaw = 0; state.idle = 0;
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a[0] - b[0], a[1] - b[1]); zoom0 = cam.zoom; }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    state.idle = 0;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch0 > 0) cam.zoom = Math.max(0.7, Math.min(2.6, zoom0 * d / pinch0));
+      return;
+    }
+    const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+    cam.yaw -= dx * 0.0062;
+    cam.vyaw = -dx * 0.0062 * 60;
+    cam.pitch = Math.max(0.02, Math.min(1.1, cam.pitch + dy * 0.0042));
+  });
+  const up = (e) => { pointers.delete(e.pointerId); if (!pointers.size) canvas.classList.remove('dragging'); pinch0 = 0; };
+  canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.zoom = Math.max(0.7, Math.min(2.6, cam.zoom * Math.exp(-e.deltaY * 0.0015))); state.idle = 0; }, { passive: false });
+
+  // ---------------------------------------------------------------- time of day -> light
+  const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  function lightAt(t) {
+    const az = -1.15 + 2.3 * t, el = 0.28 + 0.62 * Math.sin(Math.PI * t);
+    const dir = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)];
+    const warmAM = [1.0, 0.86, 0.68], noon = [1.0, 0.97, 0.93], warmPM = [1.0, 0.7, 0.45];
+    const col = t < 0.5 ? lerp3(warmAM, noon, smooth(0, 0.5, t)) : lerp3(noon, warmPM, smooth(0.5, 1, t));
+    const wall = lerp3([1, 1, 1], col, 0.12);
+    return { dir, col, key: 1.7 + 0.5 * Math.sin(Math.PI * t), over: 0.9 + 0.5 * Math.sin(Math.PI * t), wall };
+  }
+
+  // ---------------------------------------------------------------- loop
+  setModel(placeholder);
+  setFinish('black');
+  window.__soko = { cam, state, setFinish, setWater, get model() { return model; }, loadBuffer: (buf, name) => { rawCAD = parseGLTF(buf, name); upTurns = 0; applyCAD(); } };
+  let last = performance.now(), time = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    resize();
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; time += dt;
+    state.idle += dt;
+    if (!pointers.size) {
+      cam.yaw += cam.vyaw * dt; cam.vyaw *= Math.exp(-dt * 3.5);
+      if (state.spin && state.idle > 2.5) cam.yaw += dt * 0.16 * smooth(2.5, 4.5, state.idle);
+    }
+    // ease the finish so swaps feel like a lighting change, not a cut
+    const f = FINISHES[state.finish], k = 1 - Math.exp(-dt * 8);
+    for (let c = 0; c < 3; c++) cur.base[c] += (f.base[c] - cur.base[c]) * k;
+    cur.rough += (f.rough - cur.rough) * k; cur.aniso += (f.aniso - cur.aniso) * k; cur.metal += (f.metal - cur.metal) * k; cur.streak += (f.streak - cur.streak) * k;
+    // water: the front falls on, the stream thins away when turned off
+    if (state.water) { state.waterR = Math.min(1, state.waterR + dt * 6); state.waterFront = Math.min(1, state.waterFront + dt * 1.6); }
+    else { state.waterR = Math.max(0, state.waterR - dt * 3.5); if (state.waterR === 0) state.waterFront = 0; }
+
+    updateCamera(dt);
+    const L = lightAt(state.tod);
+    const o = model.outlet || [model.center[0], 0.9, model.center[2]];
+    uData.set(cam.vp, 0); uData.set(cam.ivp, 16);
+    uData.set([cam.eye[0], cam.eye[1], cam.eye[2], time], 32);
+    uData.set([W, H, 1 / W, 1 / H], 36);
+    uData.set([...L.dir, L.key], 40);
+    uData.set([...L.col, L.over], 44);
+    uData.set([...cur.base, cur.rough], 48);
+    uData.set([cur.aniso, cur.metal, cur.streak, 0], 52);
+    uData.set([BG_LIN[0] * L.wall[0], BG_LIN[1] * L.wall[1], BG_LIN[2] * L.wall[2], 1], 56);
+    const hasBasin = !!model.outlet;
+    uData.set([o[0], o[2], 0.6, 0.44], 60);
+    uData.set([0.4, state.waterFront, hasBasin ? 1 : 0, state.waterR], 64);
+    uData.set([o[0], o[1], o[2], 0.038], 68);
+    uData.set([model.center[0], model.center[2], 0, proxies.length], 72);
+    for (let s = 0; s < proxies.length; s++) uData.set([...proxies[s], 0.13], 76 + s * 4);
+    device.queue.writeBuffer(ubo, 0, uData);
+
+    const enc = device.createCommandEncoder();
+    const pass = enc.beginRenderPass({
+      colorAttachments: [{ view: msaaTex.createView(), resolveTarget: ctx.getCurrentTexture().createView(), clearValue: [0.93, 0.91, 0.87, 1], loadOp: 'clear', storeOp: 'discard' }],
+      depthStencilAttachment: { view: depthTex.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+    });
+    pass.setPipeline(bgPipe); pass.setBindGroup(0, bgBG); pass.draw(3);
+    pass.setPipeline(mixerPipe); pass.setBindGroup(0, mixerBG);
+    pass.setVertexBuffer(0, modelVB); pass.setIndexBuffer(modelIB, 'uint32'); pass.drawIndexed(model.indices.length);
+    if (state.waterR > 0 && model.outlet) {
+      pass.setPipeline(waterPipe); pass.setBindGroup(0, waterBG);
+      pass.setVertexBuffer(0, waterVB); pass.setIndexBuffer(waterIB, 'uint32'); pass.drawIndexed(waterCount);
+    }
+    pass.end();
+    device.queue.submit([enc.finish()]);
+  }
+  requestAnimationFrame(frame);
+}
+main().catch((e) => { console.error(e); fail('Something went wrong while starting WebGPU: ' + e.message); });
+</script>
+</body>
+</html>
