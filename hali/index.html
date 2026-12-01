@@ -443,10 +443,10 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   });
   scene.add(root);
   // The IKON mark etched low on the body, as on the ACL render: the real logo file used as a mask (never typed text),
-  // 10 mm wide, centre ~16.5 mm above the benchtop, on the Ø40 mm cylinder ~14 degrees round from the spout
-  // (measured on the ACL image: the mark sits 0.72 R left of the body's centre line with the camera ~60 degrees off the spout).
+  // 10 mm wide, centre ~16.5 mm above the benchtop, on the Ø40 mm cylinder, on the centre line: directly below the lever and the spout
+  // (the user's call: the mark faces the person using the tap).
   {
-    const R = 0.0200, W = 0.010, H = W * 337 / 800, Y = 0.0165, at = THREE.MathUtils.degToRad(14);
+    const R = 0.0200, W = 0.010, H = W * 337 / 800, Y = 0.0165, at = 0;
     const g = new THREE.CylinderGeometry(R + 0.00004, R + 0.00004, H, 24, 1, true, at - W / R / 2, W / R);
     const logo = texLoader.load('tex/ikon-logo.png', () => { dirty = true; });
     logo.anisotropy = maxAniso; logo.colorSpace = THREE.NoColorSpace;
