@@ -432,11 +432,25 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
     o.material = m === 'AeratorPlastic' ? plastic : m === 'AeratorScreen' ? screen : (M[o.parent.name] || M[o.name] || body);
   });
   scene.add(root);
+  // The IKON mark etched low on the body, as on the ACL render: the real logo file used as a mask (never typed text),
+  // 10 mm wide, centre 18 mm above the benchtop, on the Ø40 mm cylinder about 30 degrees round from the spout.
+  {
+    const R = 0.0200, W = 0.010, H = W * 337 / 800, Y = 0.018, at = THREE.MathUtils.degToRad(32);
+    const g = new THREE.CylinderGeometry(R + 0.00004, R + 0.00004, H, 24, 1, true, at - W / R / 2, W / R);
+    const logo = texLoader.load('tex/ikon-logo.png', () => { dirty = true; });
+    logo.anisotropy = maxAniso; logo.colorSpace = THREE.NoColorSpace;
+    const mark = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.012, 0.012, 0.012), metalness: 0.5, roughness: 0.62,
+      alphaMap: logo, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    // alphaMap reads the green channel; this logo is white on transparent, so take the mask from its alpha instead
+    mark.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', 'diffuseColor.a *= texture2D( alphaMap, vAlphaMapUv ).a;'); };
+    mark.position.y = Y; mark.name = 'IkonMark'; mark.userData.noShadow = true;
+    root.add(mark);
+  }
   const box = new THREE.Box3().setFromObject(root);
   scene.add(contactShadow(root, box));
   root.updateMatrixWorld(true);
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.noShadow) return;
     const p = o.geometry.attributes.position;
     for (let i = 0; i < p.count; i += 23) samples.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
   });
