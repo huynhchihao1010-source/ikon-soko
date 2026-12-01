@@ -312,12 +312,13 @@ const HOME_DIR = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Ma
 function layout() {
   if (!samples.length) return;
   const w = stage.clientWidth, h = stage.clientHeight;
+  if (w < 2 || h < 2) return;                      // not laid out yet (hidden tab or collapsed frame): wait for the next resize
   const uiOff = document.body.classList.contains('ui-off');
   const top = 56, bottom = uiOff ? 20 : document.querySelector('.finish').getBoundingClientRect().height + 26;
   const regionH = Math.max(80, h - top - bottom), regionCy = top + regionH / 2;
   const target = home ? home.target : new THREE.Box3().setFromPoints(samples).getCenter(new THREE.Vector3());
   const cam = camera.clone(); cam.clearViewOffset();
-  let d = home ? home.d : 1, ext;
+  let d = home && isFinite(home.d) ? home.d : 1, ext;
   const dirAt = (az) => new THREE.Vector3(Math.sin(az) * Math.cos(EL), Math.sin(EL), Math.cos(az) * Math.cos(EL));
   const measure = (dir) => {
     cam.position.copy(dir).multiplyScalar(d).add(target); cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
@@ -346,6 +347,7 @@ function layout() {
   const old = home ? home.d : null;
   home = { target, pos: HOME_DIR.clone().multiplyScalar(d).add(target), d };
   controls.minDistance = d * 0.13; controls.maxDistance = d * 1.4;
+  if (!old) { controls.target.copy(home.target); camera.position.copy(home.pos); }   // first real layout: take the home view
   if (old) {   // keep whatever view the visitor has, just rescaled to the new size
     const off = camera.position.clone().sub(controls.target).multiplyScalar(d / old);
     camera.position.copy(controls.target).add(off);
@@ -451,7 +453,7 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   resize(); goHome(false);
   const start = (qs.get('finish') || 'bg').toLowerCase();
   setFinish(FINISHES[start] ? start : 'bg', false);
-  loader.classList.add('done');
+  loader.classList.add('done'); setTimeout(() => { loader.hidden = true; }, 700);
   window.__viewer = { scene, camera, controls, renderer, setFinish, FINISHES, body };
 }, (e) => {
   if (e.total) bar.style.setProperty('--p', Math.round(e.loaded / e.total * 100) + '%');
