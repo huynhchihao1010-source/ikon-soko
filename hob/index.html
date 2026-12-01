@@ -55,7 +55,8 @@
   .finish { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 2;
     display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; padding: 0 16px; }
   .finish > * { pointer-events: auto; }
-  .name { text-align: center; line-height: 1.25; }
+  .name { text-align: center; line-height: 1.25; padding: 6px 14px 7px; border-radius: 14px; background: rgba(249, 249, 249, .78);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .name b { display: block; font: 400 17px/1.2 var(--serif); letter-spacing: .01em; }
   .name small { display: block; font: 500 10px/1.4 var(--sans); letter-spacing: .14em; color: var(--muted); margin-top: 3px; }
   .swatches { display: flex; gap: 12px; padding: 7px 10px; border-radius: 999px; background: var(--btn);
@@ -102,6 +103,12 @@
 </div>
 
 <div class="tools">
+  <button class="icon" id="zin" type="button" aria-label="Zoom in" title="Zoom in">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button class="icon" id="zout" type="button" aria-label="Zoom out" title="Zoom out">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></svg>
+  </button>
   <button class="icon" id="reset" type="button" aria-label="Reset view" title="Reset view">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
   </button>
@@ -119,7 +126,7 @@
     <button class="sw" type="button" data-f="mb" aria-label="Matt Black" title="Matt Black"></button>
     <button class="sw" type="button" data-f="bg" aria-label="Brushed Gold" title="Brushed Gold"></button>
   </div>
-  <div class="hint" id="hint">Drag to turn · pinch to zoom</div>
+  <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom</div>
 </div>
 
 <div class="loader" id="loader"><div>Loading<i></i></div></div>
@@ -143,10 +150,10 @@ const PRODUCT = 'HYB77-208';
 // Finishes. Colours are in linear RGB (metal reflectance), tuned against the ACL catalogue renders.
 const FINISHES = {
   ch: { name: 'Chrome',         code: PRODUCT,         metal: 1, color: [0.93, 0.94, 0.95], rough: 0.05, aniso: 0 },
-  bn: { name: 'Brushed Nickel', code: PRODUCT + 'BN',  metal: 1, color: [0.62, 0.57, 0.50], rough: 0.30, aniso: 0.6 },
-  gm: { name: 'Gun Metal',      code: PRODUCT + 'GM',  metal: 1, color: [0.18, 0.18, 0.185], rough: 0.30, aniso: 0.5 },
+  bn: { name: 'Brushed Nickel', code: PRODUCT + 'BN',  metal: 1, color: [0.66, 0.61, 0.54], rough: 0.30, aniso: 0.55, brush: 1 },
+  gm: { name: 'Gun Metal',      code: PRODUCT + 'GM',  metal: 1, color: [0.20, 0.20, 0.205], rough: 0.30, aniso: 0.5, brush: 1 },
   mb: { name: 'Matt Black',     code: PRODUCT + 'MB',  metal: 0, color: [0.016, 0.016, 0.017], rough: 0.5, aniso: 0, clear: 0.18 },
-  bg: { name: 'Brushed Gold',   code: PRODUCT + 'BG',  metal: 1, color: [0.80, 0.665, 0.295], rough: 0.27, aniso: 0.6 },
+  bg: { name: 'Brushed Gold',   code: PRODUCT + 'BG',  metal: 1, color: [0.86, 0.70, 0.30], rough: 0.27, aniso: 0.55, brush: 1 },
 };
 
 const qs = new URLSearchParams(location.search);
@@ -180,7 +187,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 20);
 
 // ---------------------------------------------------------------- studio environment
-// A soft photo studio: light-grey sweep, darker floor, three softboxes. Metals take their look from it.
+// A product-photo studio like the catalogue shots: a bright white room, two big softboxes, and black flags
+// that put the dark stripe down the tube and give the knob's flutes their light / dark rhythm.
 function studioEnvironment() {
   const env = new THREE.Scene();
   const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), new THREE.ShaderMaterial({
@@ -189,46 +197,83 @@ function studioEnvironment() {
     fragmentShader: `varying vec3 vP;
       void main(){
         float y = normalize(vP).y;
-        vec3 floorC = vec3(0.10), horizon = vec3(0.92), upper = vec3(0.52), top = vec3(0.80);
-        vec3 c = y < 0. ? mix(horizon, floorC, smoothstep(0.0, 0.35, -y))
-                        : mix(mix(horizon, upper, smoothstep(0.02, 0.4, y)), top, smoothstep(0.55, 1.0, y));
+        vec3 floorC = vec3(0.42), horizon = vec3(0.86), top = vec3(0.62);
+        vec3 c = y < 0. ? mix(horizon, floorC, smoothstep(0.0, 0.5, -y)) : mix(horizon, top, smoothstep(0.0, 0.9, y));
         gl_FragColor = vec4(c, 1.);
       }`,
   }));
   env.add(sky);
-  const box = (w, h, x, y, z, k) => {
+  const panel = (w, h, az, el, dist, k) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(k), side: THREE.DoubleSide }));
-    m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m);
+    const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
+    m.position.set(Math.sin(a) * Math.cos(e) * dist, Math.sin(e) * dist, Math.cos(a) * Math.cos(e) * dist); m.lookAt(0, 0, 0); env.add(m);
   };
-  box(5, 3, -3.5, 4.5, 3.5, 5.5);    // key: above, front left
-  box(1.2, 6, 5.5, 1.5, -1.5, 4.0);  // strip: right, a little behind (edge highlight)
-  box(3, 1.5, 2.5, 1.0, 5.5, 2.2);   // fill: front right, low
-  box(1.0, 5, -6, 1.0, -2.0, 2.5);   // rim: left, behind
+  // azimuth 0 = towards +Z (the spout's side); the home camera sits at 50 degrees
+  panel(6.0, 7.0, 5, 28, 7.5, 3.6);      // key softbox, camera-left
+  panel(5.0, 7.0, 110, 22, 7.5, 2.6);    // second softbox, camera-right
+  panel(5.0, 2.0, 50, 78, 7.0, 2.4);     // overhead strip
+  panel(1.5, 9.0, 66, 8, 6.0, 0.015);    // black flag between the two: the dark stripe
+  panel(2.2, 9.0, 178, 8, 6.0, 0.03);    // black flag behind-left
+  panel(2.0, 9.0, 262, 8, 6.0, 0.03);    // black flag behind-right
+  panel(4.5, 6.0, 220, 20, 7.5, 1.5);    // back softbox, so the far side is lit when the product is turned
   const pm = new THREE.PMREMGenerator(renderer);
-  const tex = pm.fromScene(env, 0.035).texture;
+  const tex = pm.fromScene(env, 0.02).texture;
   pm.dispose();
   return tex;
 }
 scene.environment = studioEnvironment();
 scene.environmentIntensity = 1.0;
 
-// ---------------------------------------------------------------- materials
-const body = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.27, color: 0xffffff });
+// ---------------------------------------------------------------- textures + materials
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+const texLoader = new THREE.TextureLoader();
+function tex(file, srgb) {
+  const t = texLoader.load('tex/' + file, () => { dirty = true; });
+  t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  return t;
+}
+const withRepeat = (t, u, v) => { const c = t.clone(); c.repeat.set(u, v); c.needsUpdate = true; return c; };
+const T = {
+  brushCol: tex('brush_col.jpg', true), brushRough: tex('brush_rough.jpg'), brushNrm: tex('brush_nrm.jpg'),
+  capCol: tex('cap_col.jpg', true), capRough: tex('cap_rough.jpg'), capNrm: tex('cap_nrm.jpg'),
+  cappCol: tex('capp_col.jpg', true), cappRough: tex('capp_rough.jpg'), cappNrm: tex('capp_nrm.jpg'),
+  screenCol: tex('screen_col.jpg', true), screenNrm: tex('screen_nrm.jpg'),
+};
+// Brushed parts. Model UVs: U = millimetres along the part, V = 0..1 once round its axis; the scratches run round the axis.
+// One texture tile = 8 mm across the scratches; "round" = tiles per turn (circumference / ~32 mm).
+function brushed(round) {
+  const m = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.3, color: 0xffffff });
+  m.userData.maps = { map: withRepeat(T.brushCol, 1 / 8, round), roughnessMap: withRepeat(T.brushRough, 1 / 8, round), normalMap: withRepeat(T.brushNrm, 1 / 8, round) };
+  m.normalScale.set(0.55, 0.55);
+  return m;
+}
+const M = { Spout: brushed(2), Flange: brushed(4), Knob: brushed(5) };
+M.Spout.userData.aniso = 1; M.Flange.userData.aniso = 0; M.Knob.userData.aniso = 0.6;   // flat radial faces would show a starburst
 const cap = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.3, color: 0xffffff });
-const plastic = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.035, 0.036, 0.04), metalness: 0, roughness: 0.55 });
-const screen = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.06, 0.062, 0.066), metalness: 0.6, roughness: 0.5 });
+cap.normalScale.set(1.0, 1.0);
+const plastic = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.035, 0.036, 0.04), metalness: 0, roughness: 0.5 });
+const screen = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: T.screenCol, normalMap: T.screenNrm, metalness: 0.3, roughness: 0.5 });
+const body = M.Spout;
 
 let current = null;
 function setFinish(key, announce = true) {
   const f = FINISHES[key]; if (!f || key === current) return;
   current = key;
-  body.color.setRGB(f.color[0], f.color[1], f.color[2]);
-  body.metalness = f.metal; body.roughness = f.rough;
-  body.anisotropy = f.aniso; body.clearcoat = f.clear || 0; body.clearcoatRoughness = 0.5;
-  body.needsUpdate = true;
-  // The knob's flat top: same finish, no directional brushing (radial UVs would draw a starburst on it).
-  cap.color.copy(body.color); cap.metalness = f.metal; cap.roughness = Math.min(1, f.rough + 0.04);
-  cap.clearcoat = body.clearcoat; cap.clearcoatRoughness = 0.5; cap.needsUpdate = true;
+  for (const m of Object.values(M)) {
+    m.color.setRGB(f.color[0], f.color[1], f.color[2]);
+    m.metalness = f.metal; m.anisotropy = f.aniso * m.userData.aniso; m.clearcoat = f.clear || 0; m.clearcoatRoughness = 0.45;
+    const maps = f.brush ? m.userData.maps : {};
+    m.map = maps.map || null; m.roughnessMap = maps.roughnessMap || null; m.normalMap = maps.normalMap || null;
+    m.roughness = f.brush ? Math.min(1, f.rough / 0.9) : f.rough;
+    m.needsUpdate = true;
+  }
+  // The knob's flat top: same finish with the engraved "cold / hot"; concentric brushing on the brushed finishes.
+  cap.color.setRGB(f.color[0], f.color[1], f.color[2]); cap.metalness = f.metal;
+  cap.clearcoat = f.clear || 0; cap.clearcoatRoughness = 0.45;
+  cap.map = f.brush ? T.capCol : T.cappCol; cap.roughnessMap = f.brush ? T.capRough : T.cappRough; cap.normalMap = f.brush ? T.capNrm : T.cappNrm;
+  cap.roughness = Math.min(1, (f.rough + (f.brush ? 0.03 : 0.0)) / (f.brush ? 0.9 : 0.86));
+  cap.needsUpdate = true;
   document.getElementById('fname').textContent = f.name;
   document.getElementById('fcode').textContent = f.code;
   document.querySelectorAll('.sw').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === key)));
@@ -241,10 +286,14 @@ addEventListener('message', (e) => { const k = e.data && e.data.ikonFinish; if (
 // ---------------------------------------------------------------- controls
 const canvas = renderer.domElement;
 // Let the website scroll when the mouse wheel passes over the viewer; zoom only with a pinch (or ctrl + wheel) or in full screen.
-canvas.addEventListener('wheel', (e) => { if (!e.ctrlKey && !document.fullscreenElement) e.stopImmediatePropagation(); }, { capture: true });
+// Until the visitor has touched the viewer, the wheel still scrolls the website; after that it zooms (as on Sketchfab).
+let engaged = false;
+canvas.addEventListener('wheel', (e) => { if (!engaged && !e.ctrlKey && !document.fullscreenElement) e.stopImmediatePropagation(); }, { capture: true });
+canvas.addEventListener('pointerdown', () => { engaged = true; });
+canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') engaged = false; });
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08;
-controls.enablePan = false; controls.rotateSpeed = 0.8; controls.zoomSpeed = 0.8;
+controls.enablePan = false; controls.rotateSpeed = 0.8; controls.zoomSpeed = 0.9; controls.zoomToCursor = true;
 controls.minPolarAngle = 0.12; controls.maxPolarAngle = Math.PI / 2 - 0.03;
 controls.autoRotate = spinAtStart; controls.autoRotateSpeed = 0.7;
 let dirty = true;
@@ -264,7 +313,7 @@ function layout() {
   if (!samples.length) return;
   const w = stage.clientWidth, h = stage.clientHeight;
   const uiOff = document.body.classList.contains('ui-off');
-  const top = 52, bottom = uiOff ? 20 : document.querySelector('.finish').getBoundingClientRect().height + 26;
+  const top = 56, bottom = uiOff ? 20 : document.querySelector('.finish').getBoundingClientRect().height + 26;
   const regionH = Math.max(80, h - top - bottom), regionCy = top + regionH / 2;
   const target = home ? home.target : new THREE.Box3().setFromPoints(samples).getCenter(new THREE.Vector3());
   const cam = camera.clone(); cam.clearViewOffset();
@@ -296,7 +345,7 @@ function layout() {
   camera.setViewOffset(w, h, cx - w / 2, cy - regionCy, w, h);
   const old = home ? home.d : null;
   home = { target, pos: HOME_DIR.clone().multiplyScalar(d).add(target), d };
-  controls.minDistance = d * 0.5; controls.maxDistance = d * 1.5;
+  controls.minDistance = d * 0.13; controls.maxDistance = d * 1.4;
   if (old) {   // keep whatever view the visitor has, just rescaled to the new size
     const off = camera.position.clone().sub(controls.target).multiplyScalar(d / old);
     camera.position.copy(controls.target).add(off);
@@ -320,6 +369,18 @@ function goHome(animate) {
   })(start);
 }
 document.getElementById('reset').addEventListener('click', () => { controls.autoRotate = false; goHome(true); });
+function zoomBy(k) {   // smooth step towards / away from what the camera is looking at
+  controls.autoRotate = false;
+  const off = camera.position.clone().sub(controls.target), r0 = off.length();
+  const r1 = THREE.MathUtils.clamp(r0 * k, controls.minDistance, controls.maxDistance), start = performance.now();
+  (function step(now) {
+    const t = Math.min(1, (now - start) / 320), e = 1 - Math.pow(1 - t, 3);
+    camera.position.copy(controls.target).add(off.clone().setLength(r0 + (r1 - r0) * e)); controls.update(); dirty = true;
+    if (t < 1) requestAnimationFrame(step);
+  })(start);
+}
+document.getElementById('zin').addEventListener('click', () => zoomBy(0.6));
+document.getElementById('zout').addEventListener('click', () => zoomBy(1 / 0.6));
 const fullBtn = document.getElementById('full');
 if (document.fullscreenEnabled) {
   fullBtn.hidden = false;
@@ -335,7 +396,7 @@ function contactShadow(root, box) {
   const rt = new THREE.WebGLRenderTarget(RES, RES), rtBlur = new THREE.WebGLRenderTarget(RES, RES);
   rt.texture.generateMipmaps = false; rtBlur.texture.generateMipmaps = false;
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: rt.texture, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }));
+    new THREE.MeshBasicMaterial({ map: rt.texture, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }));
   plane.scale.y = -1; plane.position.set(center.x, box.min.y + 0.0002, center.z); plane.renderOrder = -1;
   const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0, HEIGHT);
   cam.position.set(center.x, box.min.y, center.z); cam.rotation.x = Math.PI / 2;
@@ -376,7 +437,7 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   root.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material && o.material.name;
-    o.material = m === 'AeratorPlastic' ? plastic : m === 'AeratorScreen' ? screen : m === 'BrushedGold.1' ? cap : body;
+    o.material = m === 'AeratorPlastic' ? plastic : m === 'AeratorScreen' ? screen : m === 'BrushedGold.1' ? cap : (M[o.parent.name] || M[o.name] || body);
   });
   scene.add(root);
   const box = new THREE.Box3().setFromObject(root);
