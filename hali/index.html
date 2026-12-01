@@ -236,6 +236,8 @@ function tex(file, srgb) {
 const withRepeat = (t, u, v) => { const c = t.clone(); c.repeat.set(u, v); c.needsUpdate = true; return c; };
 const T = {
   brushCol: tex('brush_col.jpg', true), brushRough: tex('brush_rough.jpg'), brushNrm: tex('brush_nrm.jpg'),
+  capCol: tex('cap_col.jpg', true), capRough: tex('cap_rough.jpg'), capNrm: tex('cap_nrm.jpg'),
+  cappCol: tex('capp_col.jpg', true), cappRough: tex('capp_rough.jpg'), cappNrm: tex('capp_nrm.jpg'),
   screenCol: tex('screen_col.jpg', true), screenNrm: tex('screen_nrm.jpg'),
 };
 // Brushed parts. Model UVs: U = millimetres along the part, V = 0..1 once round its axis; the scratches run round the axis.
@@ -246,8 +248,11 @@ function brushed(round) {
   m.normalScale.set(0.55, 0.55);
   return m;
 }
-const M = { Body: brushed(5), Cap: brushed(4), Lever: brushed(1), Spout: brushed(2) };
-M.Body.userData.aniso = 1; M.Cap.userData.aniso = 0.5; M.Lever.userData.aniso = 1; M.Spout.userData.aniso = 1;   // the cap's flat top would show a starburst at full strength
+const M = { Body: brushed(4), Cap: brushed(4), Dome: brushed(3), Lever: brushed(1), LeverCollar: brushed(1), Spout: brushed(2) };
+for (const m of Object.values(M)) m.userData.aniso = 1;
+M.Dome.userData.aniso = 0.4; M.LeverCollar.userData.aniso = 0.4;
+// The cap's flat top: concentric brushing and the H / C marks from the Blender export (planar UVs).
+const cap = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.3, color: 0xffffff });   // the cap's flat top would show a starburst at full strength
 const plastic = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.035, 0.036, 0.04), metalness: 0, roughness: 0.5 });
 const screen = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: T.screenCol, normalMap: T.screenNrm, metalness: 0.3, roughness: 0.5 });
 const body = M.Body;
@@ -264,6 +269,11 @@ function setFinish(key, announce = true) {
     m.roughness = f.brush ? Math.min(1, f.rough / 0.9) : f.rough;
     m.needsUpdate = true;
   }
+  cap.color.setRGB(f.color[0], f.color[1], f.color[2]); cap.metalness = f.metal;
+  cap.clearcoat = f.clear || 0; cap.clearcoatRoughness = 0.45;
+  cap.map = f.brush ? T.capCol : T.cappCol; cap.roughnessMap = f.brush ? T.capRough : T.cappRough; cap.normalMap = f.brush ? T.capNrm : T.cappNrm;
+  cap.roughness = Math.min(1, (f.rough + (f.brush ? 0.03 : 0.0)) / (f.brush ? 0.9 : 0.86));
+  cap.needsUpdate = true;
   document.getElementById('fname').textContent = f.name;
   document.getElementById('fcode').textContent = f.code;
   document.querySelectorAll('.sw').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === key)));
@@ -429,7 +439,7 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   root.traverse((o) => {
     if (!o.isMesh) return;
     const m = o.material && o.material.name;
-    o.material = m === 'AeratorPlastic' ? plastic : m === 'AeratorScreen' ? screen : (M[o.parent.name] || M[o.name] || body);
+    o.material = m === 'AeratorPlastic' ? plastic : m === 'AeratorScreen' ? screen : m === 'CapTop' ? cap : (M[o.parent.name] || M[o.name] || body);
   });
   scene.add(root);
   // The IKON mark etched low on the body, as on the ACL render: the real logo file used as a mask (never typed text),
