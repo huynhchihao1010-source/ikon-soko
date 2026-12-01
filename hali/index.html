@@ -304,7 +304,7 @@ controls.addEventListener('start', () => { controls.autoRotate = false; hint.cla
 let home = null;   // { target, pos, d }
 let samples = [];  // a sparse cloud of the product's real vertices, for framing (the bounding box is mostly air)
 // Near-profile view like the catalogue: spout and lever pointing left, eye a little above the benchtop.
-const AZ = THREE.MathUtils.degToRad(68), EL = THREE.MathUtils.degToRad(8);
+const AZ = THREE.MathUtils.degToRad(60), EL = THREE.MathUtils.degToRad(8);
 const HOME_DIR = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL));
 
 // Fit the product into the free area of the frame (above the finish picker, below the buttons) and centre it there.
@@ -443,9 +443,10 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   });
   scene.add(root);
   // The IKON mark etched low on the body, as on the ACL render: the real logo file used as a mask (never typed text),
-  // 10 mm wide, centre 18 mm above the benchtop, on the Ø40 mm cylinder about 30 degrees round from the spout.
+  // 10 mm wide, centre ~16.5 mm above the benchtop, on the Ø40 mm cylinder ~14 degrees round from the spout
+  // (measured on the ACL image: the mark sits 0.72 R left of the body's centre line with the camera ~60 degrees off the spout).
   {
-    const R = 0.0200, W = 0.010, H = W * 337 / 800, Y = 0.018, at = THREE.MathUtils.degToRad(32);
+    const R = 0.0200, W = 0.010, H = W * 337 / 800, Y = 0.0165, at = THREE.MathUtils.degToRad(14);
     const g = new THREE.CylinderGeometry(R + 0.00004, R + 0.00004, H, 24, 1, true, at - W / R / 2, W / R);
     const logo = texLoader.load('tex/ikon-logo.png', () => { dirty = true; });
     logo.anisotropy = maxAniso; logo.colorSpace = THREE.NoColorSpace;
