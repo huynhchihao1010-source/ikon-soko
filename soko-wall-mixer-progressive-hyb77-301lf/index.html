@@ -189,6 +189,8 @@ renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
+// Per finish: the brightness of this product's own ACL photo of that finish (ACL lights each photo a little differently)
+const EXPOSURE = {"ch": 1.372, "bn": 1.218, "gm": 1.197, "mb": 0.81, "bg": 1.256};
 stage.appendChild(renderer.domElement);
 renderer.domElement.setAttribute('aria-label', '3D view of the Soko Wall Mixer Progressive. Drag to turn it.');
 
@@ -274,6 +276,7 @@ let current = null;
 function setFinish(key, announce = true) {
   const f = FINISHES[key]; if (!f || key === current) return;
   current = key;
+  renderer.toneMappingExposure = EXPOSURE[key] ?? 1;
   const env = (m) => { m.envMap = scene.environment; m.envMapIntensity = f.env ?? 1; };
   // brushed metal (sides of every turned part, tubes, bars)
   metal.color.setRGB(f.color[0], f.color[1], f.color[2]);
