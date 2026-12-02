@@ -52,14 +52,16 @@
     display: flex; align-items: center; gap: 6px; padding-top: 11px; }
   .badge svg { width: 14px; height: 14px; }
 
-  .finish { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 2;
-    display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; padding: 0 16px; }
+  /* Finish picker: a column on the right edge, centred top to bottom. Nothing to click along the bottom edge,
+     where a product-page gallery puts its dots and thumbnails over the frame. */
+  .finish { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 56px; bottom: 24px; z-index: 2;
+    display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 12px; pointer-events: none; }
   .finish > * { pointer-events: auto; }
-  .name { text-align: center; line-height: 1.25; padding: 6px 14px 7px; border-radius: 14px; background: rgba(249, 249, 249, .78);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .name { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); z-index: 2;
+    text-align: left; line-height: 1.25; pointer-events: none; }
   .name b { display: block; font: 400 17px/1.2 var(--serif); letter-spacing: .01em; }
   .name small { display: block; font: 500 10px/1.4 var(--sans); letter-spacing: .14em; color: var(--muted); margin-top: 3px; }
-  .swatches { display: flex; gap: 12px; padding: 7px 10px; border-radius: 999px; background: var(--btn);
+  .swatches { display: flex; flex-direction: column; gap: 12px; padding: 10px 7px; border-radius: 999px; background: var(--btn);
     border: 1px solid var(--btn-line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .sw { width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; position: relative;
     box-shadow: inset 0 0 0 1px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.12); transition: transform .2s; }
@@ -68,14 +70,17 @@
     opacity: 0; transform: scale(.85); transition: opacity .25s, transform .25s; }
   .sw[aria-pressed="true"]::after { opacity: 1; transform: scale(1); }
   .sw[data-f="ch"] { background: radial-gradient(circle at 32% 28%, #fff 0 12%, #d9dce0 34%, #9aa0a7 62%, #eef0f2 86%); }
-  .sw[data-f="bn"] { background: radial-gradient(circle at 32% 28%, #f2eee6 0 10%, #cbc4b7 40%, #9b9487 72%, #d8d2c6); }
+  .sw[data-f="bn"] { background: radial-gradient(circle at 32% 28%, #f1f2f3 0 10%, #c4c6c8 40%, #8f9294 72%, #d2d4d6); }
   .sw[data-f="gm"] { background: radial-gradient(circle at 32% 28%, #9b9a98 0 8%, #646361 40%, #3e3d3c 74%, #5b5a58); }
   .sw[data-f="mb"] { background: radial-gradient(circle at 32% 28%, #4a4a4a 0 6%, #222 40%, #111 78%, #1d1d1d); }
-  .sw[data-f="bg"] { background: radial-gradient(circle at 32% 28%, #f6e6b6 0 10%, #d5b468 40%, #a9883c 74%, #cfb06a); }
+  .sw[data-f="bg"] { background: radial-gradient(circle at 32% 28%, #f3e7b4 0 10%, #d0bc6a 40%, #a08e3e 74%, #c9b66c); }
 
-  .hint { font: 400 11px/1 var(--sans); color: var(--muted); letter-spacing: .02em; transition: opacity .6s; }
+  .hint { position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); text-align: center; z-index: 2; pointer-events: none;
+    font: 400 11px/1 var(--sans); color: var(--muted); letter-spacing: .02em; transition: opacity .6s; }
   .hint.gone { opacity: 0; }
   .ui-off .finish { display: none; }
+  .badge { display: none; }   /* the finish name sits in its place */
+  @media (max-width: 360px) { .name b { font-size: 14px; } .tools { gap: 6px; } .icon { width: 32px; height: 32px; } }
 
   .loader { position: fixed; inset: 0; display: grid; place-items: center; z-index: 3; pointer-events: none; transition: opacity .5s; }
   .loader.done { opacity: 0; }
@@ -87,10 +92,10 @@
 
   @media (max-height: 540px) {
     .hint { display: none; }
-    .finish { gap: 8px; }
+    .finish { gap: 8px; bottom: 12px; }
     .name b { font-size: 15px; }
   }
-  @media (max-height: 340px) { .name { display: none; } }
+  @media (max-height: 300px) { .swatches { gap: 8px; padding: 7px 5px; } .sw { width: 22px; height: 22px; } }
   @media (prefers-reduced-motion: reduce) { .sw, .sw::after, .icon, .hint, .loader { transition: none; } }
 </style>
 </head>
@@ -117,8 +122,9 @@
   </button>
 </div>
 
+<div class="name" aria-live="polite"><b id="fname">Gunmetal</b><small id="fcode">HYB88-201LF-GM</small></div>
+
 <div class="finish">
-  <div class="name" aria-live="polite"><b id="fname">Gunmetal</b><small id="fcode">HYB88-201LF-GM</small></div>
   <div class="swatches" role="group" aria-label="Finish">
     <button class="sw" type="button" data-f="ch" aria-label="Chrome" title="Chrome"></button>
     <button class="sw" type="button" data-f="bn" aria-label="Brushed Nickel" title="Brushed Nickel"></button>
@@ -126,8 +132,8 @@
     <button class="sw" type="button" data-f="mb" aria-label="Matte Black" title="Matte Black"></button>
     <button class="sw" type="button" data-f="bg" aria-label="Brushed Gold" title="Brushed Gold"></button>
   </div>
-  <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom</div>
 </div>
+<div class="hint" id="hint">Drag to turn · scroll or pinch to zoom</div>
 
 <div class="loader" id="loader"><div>Loading<i></i></div></div>
 
@@ -147,13 +153,14 @@ import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
 const MODEL_URL = 'hali.glb';
 const PRODUCT = 'HYB88-201LF';
 
-// Finishes. Colours are in linear RGB (metal reflectance), tuned against the ACL catalogue renders.
+// Finishes. Colours are in linear RGB (metal reflectance); env = how strongly the metal mirrors the white studio.
+// Same plating as the Soko range: matched side by side to the ACL gallery photos hyb77-208-ch/bn/gm/mb/bg.jpg (2 Dec 2026: chrome read white, BN beige, gold orange).
 const FINISHES = {
-  ch: { name: 'Chrome',         code: PRODUCT,         metal: 1, color: [0.93, 0.94, 0.95], rough: 0.05, aniso: 0 },
-  bn: { name: 'Brushed Nickel', code: PRODUCT + '-BN',  metal: 1, color: [0.66, 0.61, 0.54], rough: 0.30, aniso: 0.55, brush: 1 },
-  gm: { name: 'Gunmetal',      code: PRODUCT + '-GM',  metal: 1, color: [0.20, 0.20, 0.205], rough: 0.30, aniso: 0.5, brush: 1 },
-  mb: { name: 'Matte Black',     code: PRODUCT + '-MB',  metal: 0, color: [0.016, 0.016, 0.017], rough: 0.5, aniso: 0, clear: 0.18 },
-  bg: { name: 'Brushed Gold',   code: PRODUCT + '-BG',  metal: 1, color: [0.86, 0.70, 0.30], rough: 0.27, aniso: 0.55, brush: 1 },
+  ch: { name: 'Chrome',         code: PRODUCT,         metal: 1, color: [0.93, 0.94, 0.95], rough: 0.05, aniso: 0, env: 0.62 },
+  bn: { name: 'Brushed Nickel', code: PRODUCT + '-BN',  metal: 1, color: [0.60, 0.61, 0.62], rough: 0.30, aniso: 0.55, brush: 1, env: 0.78 },
+  gm: { name: 'Gunmetal',       code: PRODUCT + '-GM',  metal: 1, color: [0.205, 0.218, 0.21], rough: 0.30, aniso: 0.5, brush: 1, env: 1.0 },
+  mb: { name: 'Matte Black',    code: PRODUCT + '-MB',  metal: 0, color: [0.016, 0.016, 0.017], rough: 0.5, aniso: 0, clear: 0.18 },
+  bg: { name: 'Brushed Gold',   code: PRODUCT + '-BG',  metal: 1, color: [0.72, 0.62, 0.26], rough: 0.27, aniso: 0.55, brush: 1, env: 0.85 },
 };
 
 const qs = new URLSearchParams(location.search);
@@ -252,7 +259,8 @@ const M = { Body: brushed(4), Cap: brushed(4), Dome: brushed(3), Lever: brushed(
 for (const m of Object.values(M)) m.userData.aniso = 1;
 M.Dome.userData.aniso = 0.4; M.LeverCollar.userData.aniso = 0.4;
 // The cap's flat top: concentric brushing and the H / C marks from the Blender export (planar UVs).
-const cap = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.3, color: 0xffffff });   // the cap's flat top would show a starburst at full strength
+const cap = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.3, color: 0xffffff });
+cap.normalScale.set(1.0, 1.0);
 const plastic = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.035, 0.036, 0.04), metalness: 0, roughness: 0.5 });
 const screen = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: T.screenCol, normalMap: T.screenNrm, metalness: 0.3, roughness: 0.5 });
 const body = M.Body;
@@ -267,10 +275,13 @@ function setFinish(key, announce = true) {
     const maps = f.brush ? m.userData.maps : {};
     m.map = maps.map || null; m.roughnessMap = maps.roughnessMap || null; m.normalMap = maps.normalMap || null;
     m.roughness = f.brush ? Math.min(1, f.rough / 0.9) : f.rough;
+    m.envMap = scene.environment; m.envMapIntensity = f.env ?? 1;
     m.needsUpdate = true;
   }
+  // The cap's flat top: same finish with the engraved H / C; concentric brushing on the brushed finishes.
   cap.color.setRGB(f.color[0], f.color[1], f.color[2]); cap.metalness = f.metal;
   cap.clearcoat = f.clear || 0; cap.clearcoatRoughness = 0.45;
+  cap.envMap = scene.environment; cap.envMapIntensity = f.env ?? 1;
   cap.map = f.brush ? T.capCol : T.cappCol; cap.roughnessMap = f.brush ? T.capRough : T.cappRough; cap.normalMap = f.brush ? T.capNrm : T.cappNrm;
   cap.roughness = Math.min(1, (f.rough + (f.brush ? 0.03 : 0.0)) / (f.brush ? 0.9 : 0.86));
   cap.needsUpdate = true;
@@ -307,15 +318,16 @@ let samples = [];  // a sparse cloud of the product's real vertices, for framing
 const AZ = THREE.MathUtils.degToRad(60), EL = THREE.MathUtils.degToRad(8);
 const HOME_DIR = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL));
 
-// Fit the product into the free area of the frame (above the finish picker, below the buttons) and centre it there.
+// Fit the product into the free area of the frame (left of the finish picker, below the buttons) and centre it there.
 // The camera keeps orbiting the product's centre; a view offset slides the picture into that area.
 function layout() {
   if (!samples.length) return;
   const w = stage.clientWidth, h = stage.clientHeight;
   if (w < 2 || h < 2) return;                      // not laid out yet (hidden tab or collapsed frame): wait for the next resize
   const uiOff = document.body.classList.contains('ui-off');
-  const top = 56, bottom = uiOff ? 20 : document.querySelector('.finish').getBoundingClientRect().height + 26;
+  const top = 62, bottom = 26, right = uiOff ? 12 : w - document.querySelector('.finish').getBoundingClientRect().left + 14, left = 12;
   const regionH = Math.max(80, h - top - bottom), regionCy = top + regionH / 2;
+  const regionW = Math.max(80, w - left - right), regionCx = left + regionW / 2;
   const target = home ? home.target : new THREE.Box3().setFromPoints(samples).getCenter(new THREE.Vector3());
   const cam = camera.clone(); cam.clearViewOffset();
   let d = home && isFinite(home.d) ? home.d : 1, ext;
@@ -331,19 +343,19 @@ function layout() {
     let k = 0;
     for (let a = 0; a < 16; a++) {
       const e = measure(dirAt(AZ + a * Math.PI / 8));
-      k = Math.max(k, ((e.y1 - e.y0) * h / 2) / (regionH * 0.94), ((e.x1 - e.x0) * w / 2) / (w * 0.86));
+      k = Math.max(k, ((e.y1 - e.y0) * h / 2) / (regionH * 0.94), ((e.x1 - e.x0) * w / 2) / (regionW * 0.92));
     }
     d *= k;
   }
-  // Centre on the extents over a full turn, so the product never drifts into the picker.
-  let Y0 = 1e9, Y1 = -1e9;
+  // Centre on the extents over a full turn, so the product never drifts into the picker (now on the right).
+  let X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9;
   for (let a = 0; a < 16; a++) {
     const e = measure(dirAt(AZ + a * Math.PI / 8));
-    Y0 = Math.min(Y0, e.y0); Y1 = Math.max(Y1, e.y1);
+    X0 = Math.min(X0, e.x0); X1 = Math.max(X1, e.x1); Y0 = Math.min(Y0, e.y0); Y1 = Math.max(Y1, e.y1);
   }
-  ext = measure(HOME_DIR); ext.y0 = Y0; ext.y1 = Y1;
+  ext = { x0: X0, x1: X1, y0: Y0, y1: Y1 };
   const cx = (ext.x0 + ext.x1) / 2 * w / 2 + w / 2, cy = h / 2 - (ext.y0 + ext.y1) / 2 * h / 2;
-  camera.setViewOffset(w, h, cx - w / 2, cy - regionCy, w, h);
+  camera.setViewOffset(w, h, cx - regionCx, cy - regionCy, w, h);
   const old = home ? home.d : null;
   home = { target, pos: HOME_DIR.clone().multiplyScalar(d).add(target), d };
   controls.minDistance = d * 0.13; controls.maxDistance = d * 1.4;
