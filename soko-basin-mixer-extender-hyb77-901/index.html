@@ -152,6 +152,7 @@ import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
 
 const MODEL_URL = 'model.glb';   // the factory model (HYB77-901), see ikon-3d/tools/ikon_cad.py
 const MOUNT = 'deck';
+const LOGOS = [];
 const PRODUCT = 'HYB77-901';
 
 // Finishes. Colours are in linear RGB (metal reflectance); env = how strongly the metal mirrors the white studio.
@@ -469,6 +470,18 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
     const m = (o.material && o.material.name) || '';
     o.material = m === 'AeratorPlastic' ? plastic : m === 'Disc' ? disc : m.startsWith('Cap:') ? capMaterial(m.slice(4)) : metal;
   });
+  // The real IKON logo where the ACL photos show it (logo file used as a mask, never typed text), dark and etched.
+  for (const L of LOGOS) {
+    const logo = tex('../../tex-common/ikon-logo.png'); logo.wrapS = logo.wrapT = THREE.ClampToEdgeWrapping;
+    const w = L.width / 1000, h = w * 337 / 800;
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhysicalMaterial({ color: new THREE.Color(0.012, 0.012, 0.012),
+      metalness: 0.4, roughness: 0.62, alphaMap: logo, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    mark.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', 'diffuseColor.a *= texture2D( alphaMap, vAlphaMapUv ).a;'); };
+    mark.geometry.attributes.uv.array.forEach((v, i, a) => { if (i % 2 === 1) a[i] = 1 - v; });   // tex() loads with flipY off
+    mark.position.set(L.centre[0] / 1000, L.centre[1] / 1000, L.centre[2] / 1000 + 0.00004);
+    if (MOUNT === 'deck') mark.rotation.x = -Math.PI / 2;
+    mark.userData.noShadow = true; root.add(mark);
+  }
   // The contact shadow is baked with the product lying on its mounting surface: a benchtop as it is,
   // a wall product turned face up for a moment, then stood back up with its shadow attached.
   const pivot = new THREE.Group(); scene.add(pivot); pivot.add(root);
@@ -479,7 +492,7 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   pivot.rotation.x = 0; pivot.updateMatrixWorld(true);
   root.updateMatrixWorld(true);
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.noShadow) return;
     const p = o.geometry.attributes.position;
     for (let i = 0; i < p.count; i += 23) samples.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld));
   });
