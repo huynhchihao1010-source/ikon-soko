@@ -52,14 +52,16 @@
     display: flex; align-items: center; gap: 6px; padding-top: 11px; }
   .badge svg { width: 14px; height: 14px; }
 
-  .finish { position: fixed; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 2;
-    display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; padding: 0 16px; }
+  /* Finish picker: a column on the right edge, centred top to bottom. Nothing to click along the bottom edge,
+     where a product-page gallery puts its dots and thumbnails over the frame. */
+  .finish { position: fixed; right: max(12px, env(safe-area-inset-right)); top: 56px; bottom: 24px; z-index: 2;
+    display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 12px; pointer-events: none; }
   .finish > * { pointer-events: auto; }
-  .name { text-align: center; line-height: 1.25; padding: 6px 14px 7px; border-radius: 14px; background: rgba(249, 249, 249, .78);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .name { position: fixed; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); z-index: 2;
+    text-align: left; line-height: 1.25; pointer-events: none; }
   .name b { display: block; font: 400 17px/1.2 var(--serif); letter-spacing: .01em; }
   .name small { display: block; font: 500 10px/1.4 var(--sans); letter-spacing: .14em; color: var(--muted); margin-top: 3px; }
-  .swatches { display: flex; gap: 12px; padding: 7px 10px; border-radius: 999px; background: var(--btn);
+  .swatches { display: flex; flex-direction: column; gap: 12px; padding: 10px 7px; border-radius: 999px; background: var(--btn);
     border: 1px solid var(--btn-line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .sw { width: 26px; height: 26px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; position: relative;
     box-shadow: inset 0 0 0 1px rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.12); transition: transform .2s; }
@@ -73,9 +75,12 @@
   .sw[data-f="mb"] { background: radial-gradient(circle at 32% 28%, #4a4a4a 0 6%, #222 40%, #111 78%, #1d1d1d); }
   .sw[data-f="bg"] { background: radial-gradient(circle at 32% 28%, #f6e6b6 0 10%, #d5b468 40%, #a9883c 74%, #cfb06a); }
 
-  .hint { font: 400 11px/1 var(--sans); color: var(--muted); letter-spacing: .02em; transition: opacity .6s; }
+  .hint { position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); text-align: center; z-index: 2; pointer-events: none;
+    font: 400 11px/1 var(--sans); color: var(--muted); letter-spacing: .02em; transition: opacity .6s; }
   .hint.gone { opacity: 0; }
   .ui-off .finish { display: none; }
+  .badge { display: none; }   /* the finish name sits in its place */
+  @media (max-width: 360px) { .name b { font-size: 14px; } .tools { gap: 6px; } .icon { width: 32px; height: 32px; } }
 
   .loader { position: fixed; inset: 0; display: grid; place-items: center; z-index: 3; pointer-events: none; transition: opacity .5s; }
   .loader.done { opacity: 0; }
@@ -87,10 +92,10 @@
 
   @media (max-height: 540px) {
     .hint { display: none; }
-    .finish { gap: 8px; }
+    .finish { gap: 8px; bottom: 12px; }
     .name b { font-size: 15px; }
   }
-  @media (max-height: 340px) { .name { display: none; } }
+  @media (max-height: 300px) { .swatches { gap: 8px; padding: 7px 5px; } .sw { width: 22px; height: 22px; } }
   @media (prefers-reduced-motion: reduce) { .sw, .sw::after, .icon, .hint, .loader { transition: none; } }
 </style>
 </head>
@@ -117,8 +122,9 @@
   </button>
 </div>
 
+<div class="name" aria-live="polite"><b id="fname">Brushed Gold</b><small id="fcode">HYB77-208BG</small></div>
+
 <div class="finish">
-  <div class="name" aria-live="polite"><b id="fname">Brushed Gold</b><small id="fcode">HYB77-208BG</small></div>
   <div class="swatches" role="group" aria-label="Finish">
     <button class="sw" type="button" data-f="ch" aria-label="Chrome" title="Chrome"></button>
     <button class="sw" type="button" data-f="bn" aria-label="Brushed Nickel" title="Brushed Nickel"></button>
@@ -126,8 +132,8 @@
     <button class="sw" type="button" data-f="mb" aria-label="Matt Black" title="Matt Black"></button>
     <button class="sw" type="button" data-f="bg" aria-label="Brushed Gold" title="Brushed Gold"></button>
   </div>
-  <div class="hint" id="hint">Drag to turn · scroll or pinch to zoom</div>
 </div>
+<div class="hint" id="hint">Drag to turn · scroll or pinch to zoom</div>
 
 <div class="loader" id="loader"><div>Loading<i></i></div></div>
 
@@ -307,15 +313,16 @@ let samples = [];  // a sparse cloud of the product's real vertices, for framing
 const AZ = THREE.MathUtils.degToRad(50), EL = THREE.MathUtils.degToRad(9);
 const HOME_DIR = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL));
 
-// Fit the product into the free area of the frame (above the finish picker, below the buttons) and centre it there.
+// Fit the product into the free area of the frame (left of the finish picker, below the buttons) and centre it there.
 // The camera keeps orbiting the product's centre; a view offset slides the picture into that area.
 function layout() {
   if (!samples.length) return;
   const w = stage.clientWidth, h = stage.clientHeight;
   if (w < 2 || h < 2) return;                      // not laid out yet (hidden tab or collapsed frame): wait for the next resize
   const uiOff = document.body.classList.contains('ui-off');
-  const top = 56, bottom = uiOff ? 20 : document.querySelector('.finish').getBoundingClientRect().height + 26;
+  const top = 62, bottom = 26, right = uiOff ? 12 : w - document.querySelector('.finish').getBoundingClientRect().left + 14, left = 12;
   const regionH = Math.max(80, h - top - bottom), regionCy = top + regionH / 2;
+  const regionW = Math.max(80, w - left - right), regionCx = left + regionW / 2;
   const target = home ? home.target : new THREE.Box3().setFromPoints(samples).getCenter(new THREE.Vector3());
   const cam = camera.clone(); cam.clearViewOffset();
   let d = home && isFinite(home.d) ? home.d : 1, ext;
@@ -331,19 +338,19 @@ function layout() {
     let k = 0;
     for (let a = 0; a < 16; a++) {
       const e = measure(dirAt(AZ + a * Math.PI / 8));
-      k = Math.max(k, ((e.y1 - e.y0) * h / 2) / (regionH * 0.94), ((e.x1 - e.x0) * w / 2) / (w * 0.86));
+      k = Math.max(k, ((e.y1 - e.y0) * h / 2) / (regionH * 0.94), ((e.x1 - e.x0) * w / 2) / (regionW * 0.92));
     }
     d *= k;
   }
-  // Centre on the extents over a full turn, so the product never drifts into the picker.
-  let Y0 = 1e9, Y1 = -1e9;
+  // Centre on the extents over a full turn, so the product never drifts into the picker (now on the right).
+  let X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9;
   for (let a = 0; a < 16; a++) {
     const e = measure(dirAt(AZ + a * Math.PI / 8));
-    Y0 = Math.min(Y0, e.y0); Y1 = Math.max(Y1, e.y1);
+    X0 = Math.min(X0, e.x0); X1 = Math.max(X1, e.x1); Y0 = Math.min(Y0, e.y0); Y1 = Math.max(Y1, e.y1);
   }
-  ext = measure(HOME_DIR); ext.y0 = Y0; ext.y1 = Y1;
+  ext = { x0: X0, x1: X1, y0: Y0, y1: Y1 };
   const cx = (ext.x0 + ext.x1) / 2 * w / 2 + w / 2, cy = h / 2 - (ext.y0 + ext.y1) / 2 * h / 2;
-  camera.setViewOffset(w, h, cx - w / 2, cy - regionCy, w, h);
+  camera.setViewOffset(w, h, cx - regionCx, cy - regionCy, w, h);
   const old = home ? home.d : null;
   home = { target, pos: HOME_DIR.clone().multiplyScalar(d).add(target), d };
   controls.minDistance = d * 0.13; controls.maxDistance = d * 1.4;
