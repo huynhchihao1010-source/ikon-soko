@@ -156,6 +156,7 @@ const MOUNT = 'deck';
 const LOGOS = [];
 const ENV = {"floor": 0.42, "horizon": 0.86, "top": 0.62, "lights": 1.0, "front": 0};
 const KEY = 0;   // wall products only: strength of the near key light
+const CONTACT = { height: 0.004, opacity: 0.7, blurs: [0.3, 0.15], lift: 0.0003 };
 const PRODUCT = 'HYB77-201';
 
 // Finishes. Colours are in linear RGB (metal reflectance); env = how strongly the metal mirrors the white studio.
@@ -429,14 +430,14 @@ if (document.fullscreenEnabled) {
 }
 
 // ---------------------------------------------------------------- contact shadow (baked once: the product never moves)
-function contactShadow(root, box) {
+function contactShadow(root, box, o = {}) {
   const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-  const W = Math.max(size.x, size.z) * 1.5, H = W, RES = 1024, HEIGHT = Math.min(size.y * 0.42, 0.06);   // only what is near the benchtop casts: not the spout's arch
+  const W = Math.max(size.x, size.z) * 1.5, H = W, RES = 1024, HEIGHT = o.height || Math.min(size.y * 0.42, 0.06);   // only what is near the benchtop casts: not the spout's arch
   const rt = new THREE.WebGLRenderTarget(RES, RES), rtBlur = new THREE.WebGLRenderTarget(RES, RES);
   rt.texture.generateMipmaps = false; rtBlur.texture.generateMipmaps = false;
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H).rotateX(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: rt.texture, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false }));
-  plane.scale.y = -1; plane.position.set(center.x, box.min.y + 0.0002, center.z); plane.renderOrder = -1;
+    new THREE.MeshBasicMaterial({ map: rt.texture, transparent: true, opacity: o.opacity || 0.42, depthWrite: false, toneMapped: false }));
+  plane.scale.y = -1; plane.position.set(center.x, box.min.y + (o.lift || 0.0002), center.z); plane.renderOrder = -1;
   const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 0, HEIGHT);
   cam.position.set(center.x, box.min.y, center.z); cam.rotation.x = Math.PI / 2;
   const depth = new THREE.MeshDepthMaterial();
@@ -463,7 +464,7 @@ function contactShadow(root, box) {
   const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
   renderer.setRenderTarget(rt); renderer.clear(); renderer.render(root, cam);
   scene.overrideMaterial = null;
-  blur(1.2); blur(0.5); blur(0.25);
+  (o.blurs || [1.2, 0.5, 0.25]).forEach((b) => blur(b));
   renderer.setRenderTarget(null); renderer.toneMapping = tm; renderer.setClearColor(clear, ca);
   scene.remove(quad); rtBlur.dispose();
   return plane;
@@ -497,6 +498,8 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   pivot.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const shadow = contactShadow(root, box); scene.add(shadow); pivot.attach(shadow);
+  // contact line: only what is within a few mm of the surface, barely blurred, so the base sits down with no light slit
+  const contact = contactShadow(root, box, CONTACT); scene.add(contact); pivot.attach(contact);
   pivot.rotation.x = 0; pivot.updateMatrixWorld(true);
   // Wall products: a near light up and to the left, as in ACL's wall renders, so flat faces (knob fronts, plates)
   // get the soft bright-to-dark sweep an environment alone cannot give a flat surface.
