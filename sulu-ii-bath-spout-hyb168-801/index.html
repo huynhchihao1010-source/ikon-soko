@@ -506,6 +506,7 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
   // contact line: only what is within a few mm of the surface, barely blurred, so the base sits down with no light slit
   const contact = contactShadow(root, box, CONTACT); scene.add(contact); pivot.attach(contact);
   pivot.rotation.x = 0; pivot.updateMatrixWorld(true);
+  window.__pbox = new THREE.Box3().setFromObject(root);   // the product's bounds, for the camera limits
   // Wall products: a near light up and to the left, as in ACL's wall renders, so flat faces (knob fronts, plates)
   // get the soft bright-to-dark sweep an environment alone cannot give a flat surface.
   let keyLight = null;
@@ -540,6 +541,13 @@ function resize() {
 new ResizeObserver(resize).observe(stage);
 renderer.setAnimationLoop(() => {
   const moved = controls.update();
+  if (window.__pbox) {
+    const B = window.__pbox, m = 0.002, t = controls.target;
+    t.set(THREE.MathUtils.clamp(t.x, B.min.x, B.max.x), THREE.MathUtils.clamp(t.y, B.min.y + m, B.max.y), THREE.MathUtils.clamp(t.z, B.min.z, B.max.z));
+    if (MOUNT === 'wall') { if (camera.position.z < 0.01) camera.position.z = 0.01; }
+    else if (camera.position.y < 0.006) camera.position.y = 0.006;
+    camera.lookAt(t);
+  }
   if (moved || dirty || controls.autoRotate) { renderer.render(scene, camera); dirty = false; }
 });
 </script>
