@@ -155,8 +155,8 @@ const MODEL_URL = 'model.glb?v=de7dd663';   // the factory model (HYB168-501TK),
 const MOUNT = 'wall';
 const LOGOS = [];
 const SMOOTH = true;   // as clean as Matt Black: no scratch texture on the brushed finishes
-const LETTERS = [{"text": "H", "centre": [-10, -1, 55.95], "tilt": 0.2, "size": 4.0}, {"text": "C", "centre": [10, -1, 55.95], "tilt": 0.2, "size": 4.0}];   // laser-etched H / C on lever faces (masks: tex/letter-<text>.png)
-const ENV = {"floor": 0.42, "horizon": 0.86, "top": 0.62, "lights": 1.0, "front": 1.6};
+const LETTERS = [{"text": "H", "centre": [-10, -1, 55.777], "basis": [[0.9976, 0.0, 0.0691], [0.0134, 0.9809, -0.1939], [-0.0677, 0.1943, 0.9786]], "size": 3.0}, {"text": "C", "centre": [10, -1, 55.777], "basis": [[0.9976, 0.0, -0.0691], [-0.0134, 0.9809, -0.1939], [0.0677, 0.1943, 0.9786]], "size": 3.0}];   // laser-etched H / C on lever faces (masks: tex/letter-<text>.png)
+const ENV = {"floor": 0.42, "horizon": 0.86, "top": 0.62, "lights": 1.0, "front": 1.0};
 const KEY = 0;   // wall products only: strength of the near key light
 const CONTACT = { height: 0.004, opacity: 0.7, blurs: [0.3, 0.15], lift: 0.0003 };
 const PRODUCT = 'HYB168-501TK';
@@ -290,10 +290,10 @@ function setFinish(key, announce = true) {
   const env = (m) => { m.envMap = scene.environment; m.envMapIntensity = f.env ?? 1; };
   // brushed metal (sides of every turned part, tubes, bars)
   metal.color.setRGB(f.color[0], f.color[1], f.color[2]);
-  metal.metalness = f.metal; metal.anisotropy = f.aniso; metal.clearcoat = f.clear || 0; metal.clearcoatRoughness = 0.45;
+  metal.metalness = f.metal; metal.anisotropy = SMOOTH ? 0 : f.aniso; metal.clearcoat = f.clear || 0; metal.clearcoatRoughness = 0.45;
   const maps = f.brush && !SMOOTH ? metal.userData.maps : {};
   metal.map = maps.map || null; metal.roughnessMap = maps.roughnessMap || null; metal.normalMap = maps.normalMap || null;
-  metal.roughness = f.brush ? Math.min(1, f.rough / 0.9) : f.rough; env(metal); metal.needsUpdate = true;
+  metal.roughness = f.brush ? (SMOOTH ? f.rough * 0.8 : Math.min(1, f.rough / 0.9)) : f.rough; env(metal); metal.needsUpdate = true;   // smooth: a touch glossier, so curves read
   // engraved knob faces
   for (const m of Object.values(caps)) {
     m.color.copy(metal.color); m.metalness = f.metal; m.clearcoat = f.clear || 0; m.clearcoatRoughness = 0.45; env(m);
@@ -303,7 +303,7 @@ function setFinish(key, announce = true) {
   }
   for (const m of (window.__letters || [])) {   // etched: dark on bright metal, light grey on Matt Black / Gun Metal
     const dark = key === 'mb' || key === 'gm';
-    m.color.setRGB(...(dark ? [0.30, 0.30, 0.31] : [0.06, 0.06, 0.065])); m.metalness = dark ? 0.2 : 0.5; m.roughness = 0.55; env(m); m.needsUpdate = true;
+    m.color.setRGB(...(key === 'gm' ? [0.55, 0.56, 0.56] : dark ? [0.30, 0.30, 0.31] : [0.16, 0.16, 0.165]))   // as in ACL's photos; m.metalness = dark ? 0.2 : 0.5; m.roughness = 0.55; env(m); m.needsUpdate = true;
   }
   // flat faces: concentric brushing
   disc.color.copy(metal.color); disc.metalness = f.metal; disc.clearcoat = f.clear || 0; disc.clearcoatRoughness = 0.45; env(disc);
