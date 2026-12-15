@@ -154,6 +154,7 @@ import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
 const MODEL_URL = 'model.glb';   // the factory model (HYB168-502TK), see ikon-3d/tools/ikon_cad.py
 const MOUNT = 'wall';
 const LOGOS = [];
+const SMOOTH = true;   // as clean as Matt Black: no scratch texture on the brushed finishes
 const LETTERS = [{"text": "H", "centre": [-10, -1, 53.47], "tilt": 0.2, "size": 4.0}, {"text": "C", "centre": [10, -1, 53.47], "tilt": 0.2, "size": 4.0}];   // laser-etched H / C on lever faces (masks: tex/letter-<text>.png)
 const ENV = {"floor": 0.42, "horizon": 0.86, "top": 0.62, "lights": 1.0, "front": 1.6};
 const KEY = 0;   // wall products only: strength of the near key light
@@ -290,7 +291,7 @@ function setFinish(key, announce = true) {
   // brushed metal (sides of every turned part, tubes, bars)
   metal.color.setRGB(f.color[0], f.color[1], f.color[2]);
   metal.metalness = f.metal; metal.anisotropy = f.aniso; metal.clearcoat = f.clear || 0; metal.clearcoatRoughness = 0.45;
-  const maps = f.brush ? metal.userData.maps : {};
+  const maps = f.brush && !SMOOTH ? metal.userData.maps : {};
   metal.map = maps.map || null; metal.roughnessMap = maps.roughnessMap || null; metal.normalMap = maps.normalMap || null;
   metal.roughness = f.brush ? Math.min(1, f.rough / 0.9) : f.rough; env(metal); metal.needsUpdate = true;
   // engraved knob faces
@@ -306,7 +307,8 @@ function setFinish(key, announce = true) {
   }
   // flat faces: concentric brushing
   disc.color.copy(metal.color); disc.metalness = f.metal; disc.clearcoat = f.clear || 0; disc.clearcoatRoughness = 0.45; env(disc);
-  disc.map = f.brush ? T.discCol : null; disc.roughnessMap = f.brush ? T.discRough : null; disc.normalMap = f.brush ? T.discNrm : null;
+  const db = f.brush && !SMOOTH;   // SMOOTH: brushed finishes keep their sheen (anisotropy) but no printed scratch pattern
+  disc.map = db ? T.discCol : null; disc.roughnessMap = db ? T.discRough : null; disc.normalMap = db ? T.discNrm : null;
   disc.roughness = f.brush ? Math.min(1, (f.rough + 0.03) / 0.9) : f.rough; disc.needsUpdate = true;
   document.getElementById('fname').textContent = f.name;
   document.getElementById('fcode').textContent = f.code;
