@@ -293,7 +293,7 @@ function setFinish(key, announce = true) {
   metal.metalness = f.metal; metal.anisotropy = SMOOTH ? 0 : f.aniso; metal.clearcoat = f.clear || 0; metal.clearcoatRoughness = 0.45;
   const maps = f.brush && !SMOOTH ? metal.userData.maps : {};
   metal.map = maps.map || null; metal.roughnessMap = maps.roughnessMap || null; metal.normalMap = maps.normalMap || null;
-  metal.roughness = f.brush ? (SMOOTH ? f.rough * 0.8 : Math.min(1, f.rough / 0.9)) : f.rough; env(metal); metal.needsUpdate = true;   // smooth: a touch glossier, so curves read
+  metal.roughness = f.brush ? (SMOOTH ? f.rough * 0.8 : Math.min(1, f.rough / 0.9)) : (SMOOTH && key === 'ch' ? Math.max(f.rough, 0.14) : f.rough); env(metal); metal.needsUpdate = true;   // smooth pages: chrome softened so broad flat tops never turn into a white mirror   // smooth: a touch glossier, so curves read
   // engraved knob faces
   for (const m of Object.values(caps)) {
     m.color.copy(metal.color); m.metalness = f.metal; m.clearcoat = f.clear || 0; m.clearcoatRoughness = 0.45; env(m);
