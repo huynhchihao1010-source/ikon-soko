@@ -508,7 +508,11 @@ new GLTFLoader().load(MODEL_URL, (gltf) => {
     const q = new THREE.Mesh(new THREE.PlaneGeometry(w, w), mt);
     q.geometry.attributes.uv.array.forEach((v, i, a) => { if (i % 2 === 1) a[i] = 1 - v; });   // tex() loads with flipY off
     q.position.set(L.centre[0] / 1000, L.centre[1] / 1000, L.centre[2] / 1000 + 0.00005);
-    q.rotation.x = -(L.tilt || 0);
+    if (L.basis) {   // [letter right, letter up, face normal] in the viewer frame
+      const [r, u, n] = L.basis.map((v) => new THREE.Vector3(...v).normalize());
+      q.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, u, n));
+      q.position.addScaledVector(n, 0.00005).add(new THREE.Vector3(0, 0, -0.00005));
+    } else q.rotation.x = -(L.tilt || 0);
     q.userData.noShadow = true; root.add(q); letterMats.push(mt);
   }
   window.__letters = letterMats;
