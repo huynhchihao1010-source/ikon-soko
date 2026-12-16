@@ -155,7 +155,7 @@ const MODEL_URL = 'model.glb?v=de7dd663';   // the factory model (HYB168-501TK),
 const MOUNT = 'wall';
 const LOGOS = [];
 const SMOOTH = true;   // as clean as Matt Black: no scratch texture on the brushed finishes
-const LETTERS = [{"text": "H", "centre": [-10, -1, 55.777], "basis": [[0.9976, 0.0, 0.0691], [0.0134, 0.9809, -0.1939], [-0.0677, 0.1943, 0.9786]], "size": 3.0}, {"text": "C", "centre": [10, -1, 55.777], "basis": [[0.9976, 0.0, -0.0691], [-0.0134, 0.9809, -0.1939], [0.0677, 0.1943, 0.9786]], "size": 3.0}];   // laser-etched H / C on lever faces (masks: tex/letter-<text>.png)
+const LETTERS = [{"text": "H", "centre": [-14.8, 0.0, 55.217], "basis": [[0.9961, 0.0166, 0.0862], [0.0, 0.9819, -0.1893], [-0.0878, 0.1886, 0.9781]], "size": 4.5}, {"text": "C", "centre": [14.8, 0.0, 55.217], "basis": [[0.9961, -0.0166, -0.0862], [-0.0, 0.9819, -0.1893], [0.0878, 0.1886, 0.9781]], "size": 4.5}];   // laser-etched H / C on lever faces (masks: tex/letter-<text>.png)
 const ENV = {"floor": 0.42, "horizon": 0.86, "top": 0.62, "lights": 1.0, "front": 1.0};
 const KEY = 0;   // wall products only: strength of the near key light
 const CONTACT = { height: 0.004, opacity: 0.7, blurs: [0.3, 0.15], lift: 0.0003 };
@@ -303,7 +303,7 @@ function setFinish(key, announce = true) {
   }
   for (const m of (window.__letters || [])) {   // etched: dark on bright metal, light grey on Matt Black / Gun Metal
     const dark = key === 'mb' || key === 'gm';
-    m.color.setRGB(...(key === 'gm' ? [0.55, 0.56, 0.56] : dark ? [0.30, 0.30, 0.31] : [0.16, 0.16, 0.165]))   // as in ACL's photos; m.metalness = dark ? 0.2 : 0.5; m.roughness = 0.55; env(m); m.needsUpdate = true;
+    m.color.setRGB(...(key === 'gm' ? [0.55, 0.56, 0.56] : dark ? [0.30, 0.30, 0.31] : [0.08, 0.08, 0.0825]))   // as in ACL's photos; m.metalness = dark ? 0.2 : 0.5; m.roughness = 0.55; env(m); m.needsUpdate = true;
   }
   // flat faces: concentric brushing
   disc.color.copy(metal.color); disc.metalness = f.metal; disc.clearcoat = f.clear || 0; disc.clearcoatRoughness = 0.45; env(disc);
